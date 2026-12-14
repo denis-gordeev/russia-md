@@ -1,3 +1,5 @@
+import { categoryFolderMapping as folders } from './categoryFolders.mjs';
+
 // 分類配置，包含色彩、圖標、描述等
 export const categoryConfig = {
   history: {
@@ -171,20 +173,7 @@ export const categoryConfig = {
 };
 
 export type CategoryKey = keyof typeof categoryConfig;
-export const categoryFolderMapping: Record<CategoryKey, string> = {
-  history: 'History',
-  geography: 'Geography',
-  culture: 'Culture',
-  food: 'Food',
-  art: 'Art',
-  music: 'Music',
-  technology: 'Technology',
-  nature: 'Nature',
-  people: 'People',
-  society: 'Society',
-  economy: 'Economy',
-  lifestyle: 'Lifestyle',
-};
+export const categoryFolderMapping: Record<CategoryKey, string> = folders;
 
 export function getCategoryConfig(
   category: string,

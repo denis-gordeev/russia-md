@@ -112,6 +112,8 @@ const {
   lastModified = '',
 } = Astro.props;
 const { category, slug } = Astro.params;
+const shareUrl = new URL(Astro.url.pathname, Astro.site ?? Astro.url).href;
+const encodedShareUrl = encodeURIComponent(shareUrl);
 const ui = getArticleUi('en');
 const normalizedContributors = contributors.map(
   (contributor: string | Contributor) =>
@@ -386,7 +388,7 @@ const processedContent = marked.parse(resolvedContent, {
             <span class="share-label">{ui.shareThisArticle}</span>
             <div class="share-buttons">
               <a
-                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(`https://russia-md.ru/${category}/${slug}`)}`}
+                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodedShareUrl}`}
                 target="_blank"
                 class="share-btn twitter no-external-icon"
               >
@@ -403,7 +405,7 @@ const processedContent = marked.parse(resolvedContent, {
                 {ui.shareOnX}
               </a>
               <a
-                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(`https://russia-md.ru/${category}/${slug}`)}`}
+                href={`https://www.facebook.com/sharer/sharer.php?u=${encodedShareUrl}`}
                 target="_blank"
                 class="share-btn facebook no-external-icon"
               >
@@ -566,7 +568,7 @@ const processedContent = marked.parse(resolvedContent, {
             <h3 class="footer-section-title">{ui.shareIt}</h3>
             <div class="sharing-buttons">
               <a
-                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(`https://russia-md.ru/${category}/${slug}`)}`}
+                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodedShareUrl}`}
                 target="_blank"
                 class="share-button twitter-btn no-external-icon"
                 rel="noopener"
@@ -575,7 +577,7 @@ const processedContent = marked.parse(resolvedContent, {
                 <span>{ui.shareToX}</span>
               </a>
               <a
-                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(`https://russia-md.ru/${category}/${slug}`)}`}
+                href={`https://www.facebook.com/sharer/sharer.php?u=${encodedShareUrl}`}
                 target="_blank"
                 class="share-button line-btn no-external-icon"
                 rel="noopener"
@@ -611,7 +613,7 @@ const processedContent = marked.parse(resolvedContent, {
   </main>
 </Layout>
 
-<script define:vars={{ copiedLabel: ui.copied }}>
+<script define:vars={{ copiedLabel: ui.copied, shareUrl }}>
   // Reading progress bar
   function updateReadingProgress() {
     const article = document.querySelector('.content');
@@ -638,9 +640,8 @@ const processedContent = marked.parse(resolvedContent, {
 
   // Copy to clipboard function
   function copyToClipboard() {
-    const url = window.location.href;
     navigator.clipboard
-      .writeText(url)
+      .writeText(shareUrl)
       .then(() => {
         const btn = document.querySelector('.copy-btn');
         const originalText = btn.innerHTML;
@@ -658,7 +659,7 @@ const processedContent = marked.parse(resolvedContent, {
       .catch(() => {
         // Fallback for older browsers
         const textArea = document.createElement('textarea');
-        textArea.value = url;
+        textArea.value = shareUrl;
         document.body.appendChild(textArea);
         textArea.select();
         document.execCommand('copy');

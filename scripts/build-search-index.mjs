@@ -1,26 +1,12 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import matter from 'gray-matter';
-
-const CATEGORY_FOLDER_MAPPING = {
-  history: 'History',
-  geography: 'Geography',
-  culture: 'Culture',
-  food: 'Food',
-  art: 'Art',
-  music: 'Music',
-  technology: 'Technology',
-  nature: 'Nature',
-  people: 'People',
-  society: 'Society',
-  economy: 'Economy',
-  lifestyle: 'Lifestyle',
-};
+import { categoryFolderMapping } from '../src/utils/categoryFolders.mjs';
 
 async function readCategoryIndex(baseDir, slugPrefix = '', lang = 'en') {
   const items = [];
 
-  for (const [slug, folder] of Object.entries(CATEGORY_FOLDER_MAPPING)) {
+  for (const [slug, folder] of Object.entries(categoryFolderMapping)) {
     try {
       const dirPath = path.resolve(process.cwd(), baseDir, folder);
       const files = await readdir(dirPath);

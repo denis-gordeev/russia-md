@@ -19,6 +19,7 @@ export async function GET() {
     title: string;
     description: string;
     link: string;
+    guid: string;
     pubDate: string;
     category: string;
   }> = [];
@@ -47,10 +48,13 @@ export async function GET() {
               .trim()
               .slice(0, 220);
 
+          // Keep the existing identifier so readers do not republish old items.
+          const guid = `${siteUrl}/${categorySlug}/${encodeURIComponent(slug)}`;
           articles.push({
             title: frontmatter.title || slug,
             description,
-            link: `${siteUrl}/${categorySlug}/${encodeURIComponent(slug)}`,
+            link: `${guid}/`,
+            guid,
             pubDate: new Date(frontmatter.date || Date.now()).toUTCString(),
             category: categorySlug,
           });
@@ -79,7 +83,7 @@ ${articles
       <title>${escapeXml(article.title)}</title>
       <description>${escapeXml(article.description)}</description>
       <link>${article.link}</link>
-      <guid isPermaLink="true">${article.link}</guid>
+      <guid isPermaLink="true">${article.guid}</guid>
       <pubDate>${article.pubDate}</pubDate>
       <category>${article.category}</category>
     </item>`,

@@ -1,23 +1,9 @@
 import { execSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { categoryFolderMapping } from '../src/utils/categoryFolders.mjs';
 
 const BATCH_THRESHOLD = 50;
-
-const CATEGORY_FOLDER_MAPPING = {
-  history: 'History',
-  geography: 'Geography',
-  culture: 'Culture',
-  food: 'Food',
-  art: 'Art',
-  music: 'Music',
-  technology: 'Technology',
-  nature: 'Nature',
-  people: 'People',
-  society: 'Society',
-  economy: 'Economy',
-  lifestyle: 'Lifestyle',
-};
 
 const STATIC_ROUTE_FILES = {
   '/': 'src/pages/index.astro',
@@ -129,7 +115,7 @@ function buildRouteDateMap(latestByFile, articleDates) {
   }
 
   for (const [categorySlug, folderName] of Object.entries(
-    CATEGORY_FOLDER_MAPPING,
+    categoryFolderMapping,
   )) {
     const prefix = `russia-knowledge/${folderName}/`;
 
