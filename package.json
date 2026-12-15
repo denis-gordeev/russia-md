@@ -13,7 +13,7 @@
     "test:content": "node scripts/test-frontmatter.mjs && node scripts/check-internal-references.mjs",
     "test:content:ci": "node scripts/test-frontmatter.mjs --ci && node scripts/check-internal-references.mjs --ci",
     "test:content:staged": "node scripts/test-frontmatter.mjs --staged && node scripts/check-internal-references.mjs --staged",
-    "test:content:fixtures": "node scripts/test-content-reference-validation.mjs",
+    "test:content:fixtures": "node scripts/test-content-reference-validation.mjs && node --test scripts/test-render-markdown.mjs",
     "postbuild": "node scripts/post-build-check.mjs && bash scripts/verify-internal-links.sh",
     "preview": "astro preview",
     "check:hollow": "bash tools/detect-ai-hollow.sh",
@@ -37,7 +37,9 @@
     "entities": "^6.0.1",
     "gray-matter": "^4.0.3",
     "marked": "^17.0.4",
+    "rehype": "^13.0.2",
     "rehype-external-links": "^3.0.0",
+    "rehype-sanitize": "^6.0.0",
     "yaml": "^2.8.2"
   },
   "devDependencies": {

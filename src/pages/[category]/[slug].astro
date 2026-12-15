@@ -3,7 +3,7 @@ import { readdir, readFile } from 'fs/promises';
 import { resolve, join, basename } from 'path';
 import matter from 'gray-matter';
 import Layout from '../../layouts/Layout.astro';
-import { marked } from 'marked';
+import { renderMarkdown } from '../../utils/render-markdown.mjs';
 import {
   categoryConfig,
   categoryFolderMapping,
@@ -185,29 +185,7 @@ function resolveWikilinks(markdownContent: string) {
 
 const resolvedContent = resolveWikilinks(content);
 
-// External links open in new tab
-const renderer = new marked.Renderer();
-renderer.link = ({ href, title, text }) => {
-  const isExternal =
-    href && (href.startsWith('http://') || href.startsWith('https://'));
-  const titleAttr = title ? ` title="${title}"` : '';
-  const targetAttr = isExternal
-    ? ' target="_blank" rel="noopener noreferrer"'
-    : '';
-  return `<a href="${href}"${titleAttr}${targetAttr}>${text}</a>`;
-};
-
-// Broken image fallback: show styled alt text placeholder
-renderer.image = ({ href, title, text }) => {
-  const titleAttr = title ? ` title="${title}"` : '';
-  const altText = text || '';
-  return `<img src="${href}" alt="${altText}"${titleAttr} loading="lazy" onerror="this.onerror=null;this.classList.add('img-broken')" />`;
-};
-
-const processedContent = marked.parse(resolvedContent, {
-  renderer,
-  breaks: true,
-});
+const processedContent = renderMarkdown(resolvedContent);
 ---
 
 <Layout
@@ -346,7 +324,11 @@ const processedContent = marked.parse(resolvedContent, {
         }
 
         <!-- Main Content -->
-        <div class="content" set:html={processedContent} />
+        <div
+          class="content"
+          data-markdown-content
+          set:html={processedContent}
+        />
 
         {
           frontmatter.source && (

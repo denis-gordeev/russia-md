@@ -39,6 +39,10 @@ const currentPath = new URL(url).pathname;
 const normalizedPath = currentPath.replace(/\/+$/, '') || '/';
 const isHomepage = normalizedPath === '/';
 
+function serializeJsonLd(value: unknown) {
+  return JSON.stringify(value, null, 2).replace(/</g, '\\u003c');
+}
+
 // Generate AI-friendly summary from description or content
 const aiSummary =
   description ||
@@ -310,20 +314,14 @@ const breadcrumbLD =
 <!-- Indexing is allowed by default; Layout owns explicit noindex directives. -->
 
 <!-- JSON-LD Structured Data -->
-<script type="application/ld+json" set:html={JSON.stringify(jsonLD, null, 2)} />
-<script
-  type="application/ld+json"
-  set:html={JSON.stringify(organizationLD, null, 2)}
-/>
-<script
-  type="application/ld+json"
-  set:html={JSON.stringify(websiteLD, null, 2)}
-/>
+<script type="application/ld+json" set:html={serializeJsonLd(jsonLD)} />
+<script type="application/ld+json" set:html={serializeJsonLd(organizationLD)} />
+<script type="application/ld+json" set:html={serializeJsonLd(websiteLD)} />
 {
   homepageCollectionLD && (
     <script
       type="application/ld+json"
-      set:html={JSON.stringify(homepageCollectionLD, null, 2)}
+      set:html={serializeJsonLd(homepageCollectionLD)}
     />
   )
 }
@@ -331,7 +329,7 @@ const breadcrumbLD =
   breadcrumbLD && (
     <script
       type="application/ld+json"
-      set:html={JSON.stringify(breadcrumbLD, null, 2)}
+      set:html={serializeJsonLd(breadcrumbLD)}
     />
   )
 }

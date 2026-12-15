@@ -3,7 +3,7 @@ import { readdir, readFile } from 'fs/promises';
 import { resolve, join, basename } from 'path';
 import matter from 'gray-matter';
 import Layout from '../../layouts/Layout.astro';
-import { marked } from 'marked';
+import { renderMarkdown } from '../../utils/render-markdown.mjs';
 import {
   categoryConfig,
   categoryFolderMapping,
@@ -136,25 +136,7 @@ const resolvedContent = hubContent
   ? resolveWikilinks(hubContent, category)
   : '';
 
-// Broken image fallback for hub pages
-const hubRenderer = new marked.Renderer();
-hubRenderer.link = ({ href, title, text }) => {
-  const isExternal =
-    href && (href.startsWith('http://') || href.startsWith('https://'));
-  const titleAttr = title ? ` title="${title}"` : '';
-  const targetAttr = isExternal
-    ? ' target="_blank" rel="noopener noreferrer"'
-    : '';
-  return `<a href="${href}"${titleAttr}${targetAttr}>${text}</a>`;
-};
-hubRenderer.image = ({ href, title, text }) => {
-  const titleAttr = title ? ` title="${title}"` : '';
-  const altText = text || '';
-  return `<img src="${href}" alt="${altText}"${titleAttr} loading="lazy" onerror="this.onerror=null;this.classList.add('img-broken')" />`;
-};
-const hubHtml = resolvedContent
-  ? marked.parse(resolvedContent, { renderer: hubRenderer, breaks: true })
-  : '';
+const hubHtml = renderMarkdown(resolvedContent);
 
 // 其他分類（跨分類導航用）
 const otherCategories = Object.keys(categoryConfig)
@@ -201,7 +183,7 @@ const otherCategories = Object.keys(categoryConfig)
       {
         hubHtml && (
           <section class="hub-content">
-            <div class="hub-prose" set:html={hubHtml} />
+            <div class="hub-prose" data-markdown-content set:html={hubHtml} />
           </section>
         )
       }

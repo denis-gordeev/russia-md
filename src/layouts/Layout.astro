@@ -131,6 +131,21 @@ const skipLinkLabel =
       gtag('js', new Date());
       gtag('config', 'G-JGC5W00N7T');
     </script>
+    <script is:inline>
+      document.addEventListener(
+        'error',
+        (event) => {
+          const image = event.target;
+          if (
+            image instanceof HTMLImageElement &&
+            image.closest('[data-markdown-content]')
+          ) {
+            image.classList.add('img-broken');
+          }
+        },
+        true,
+      );
+    </script>
   </head>
   <body>
     <a href="#main-content" class="skip-link">{skipLinkLabel}</a>
