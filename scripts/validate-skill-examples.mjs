@@ -37,6 +37,7 @@ const execFile = promisify(execFileCallback);
 
 function parseCliArgs(argv) {
   const options = {
+    base: null,
     changed: false,
     markdownErrorLimit: null,
     markdownHiddenFileLimit: null,
@@ -46,6 +47,17 @@ function parseCliArgs(argv) {
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
+
+    if (arg === '--base') {
+      const value = argv[index + 1];
+      if (!value || value.startsWith('-')) {
+        fail('Expected a git revision after --base');
+      }
+
+      options.base = value;
+      index += 1;
+      continue;
+    }
 
     if (arg === '--changed') {
       options.changed = true;
@@ -115,6 +127,13 @@ function parseCliArgs(argv) {
 
   if (options.paths.length > 0 && (options.changed || options.staged)) {
     fail('Use --paths by itself, without --changed or --staged');
+  }
+
+  if (
+    options.base &&
+    (options.changed || options.staged || options.paths.length > 0)
+  ) {
+    fail('Use --base by itself, without --changed, --staged, or --paths');
   }
 
   return options;
@@ -1007,18 +1026,16 @@ function findAnchorDefinitionErrors(markdownPath, content, bodyStartLine) {
   return errors;
 }
 
-export async function validateMarkdownLinks(markdownPath) {
+export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
   const markdownRaw = await readFile(markdownPath, 'utf8');
   const { content, bodyStartLine } = getMarkdownBodyInfo(
     markdownRaw,
     markdownPath,
   );
   const matches = [...content.matchAll(markdownLinkPattern)];
-  const errors = findAnchorDefinitionErrors(
-    markdownPath,
-    content,
-    bodyStartLine,
-  );
+  const errors = targetPaths
+    ? []
+    : findAnchorDefinitionErrors(markdownPath, content, bodyStartLine);
 
   for (const match of matches) {
     const rawTarget = match[1];
@@ -1036,6 +1053,10 @@ export async function validateMarkdownLinks(markdownPath) {
     const decodedTarget = decodeLinkPath(normalizedTarget);
 
     if (decodedTarget === null) {
+      if (targetPaths) {
+        continue;
+      }
+
       errors.push(
         `${path.relative(root, markdownPath)}:${lineNumber}: malformed percent-encoding in local path ${JSON.stringify(rawTarget)} (path ${JSON.stringify(normalizedTarget)})`,
       );
@@ -1045,6 +1066,10 @@ export async function validateMarkdownLinks(markdownPath) {
     const resolvedTarget = decodedTarget
       ? resolveRepoPath(markdownPath, decodedTarget)
       : markdownPath;
+
+    if (targetPaths && !targetPaths.has(resolvedTarget)) {
+      continue;
+    }
 
     if (!(await pathExists(resolvedTarget))) {
       errors.push(
@@ -1126,22 +1151,12 @@ async function validateSkillIconPath(skillDir, agentMetadataPath, iconPath) {
 }
 
 function parseGitStatusPaths(statusOutput) {
-  const changedPaths = new Set();
-
-  for (const line of statusOutput.split('\n').filter(Boolean)) {
-    const statusPath = line.slice(3).trim();
-    const candidatePaths = statusPath.split(' -> ').map((item) => item.trim());
-
-    for (const candidatePath of candidatePaths) {
-      const normalizedPath = candidatePath.replace(/\\/g, '/');
-
-      if (normalizedPath.length > 0) {
-        changedPaths.add(normalizedPath);
-      }
-    }
-  }
-
-  return changedPaths;
+  return new Set(
+    statusOutput
+      .split('\0')
+      .filter(Boolean)
+      .map((entry) => entry.slice(3)),
+  );
 }
 
 async function getChangedRepoPaths() {
@@ -1151,10 +1166,10 @@ async function getChangedRepoPaths() {
     ({ stdout } = await execFile(
       'git',
       [
-        '-c',
-        'core.quotepath=false',
         'status',
         '--porcelain',
+        '-z',
+        '--no-renames',
         '--untracked-files=all',
         '--',
         '.',
@@ -1170,19 +1185,18 @@ async function getChangedRepoPaths() {
   return parseGitStatusPaths(stdout);
 }
 
-async function getStagedRepoPaths() {
+async function getDiffRepoPaths(base) {
   let stdout = '';
 
   try {
     ({ stdout } = await execFile(
       'git',
       [
-        '-c',
-        'core.quotepath=false',
         'diff',
-        '--cached',
+        ...(base ? [base, 'HEAD'] : ['--cached']),
         '--name-only',
-        '--diff-filter=ACMR',
+        '-z',
+        '--no-renames',
         '--',
         '.',
       ],
@@ -1191,15 +1205,12 @@ async function getStagedRepoPaths() {
       },
     ));
   } catch (error) {
-    fail(`Unable to inspect staged files via git: ${error.message}`);
+    fail(
+      `Unable to inspect ${base ? 'committed changes' : 'staged files'} via git: ${error.message}`,
+    );
   }
 
-  return new Set(
-    stdout
-      .split('\n')
-      .map((line) => line.trim().replace(/\\/g, '/'))
-      .filter(Boolean),
-  );
+  return new Set(stdout.split('\0').filter(Boolean));
 }
 
 function isWithinRepoSubtree(repoPath, subtreePath) {
@@ -1279,8 +1290,8 @@ async function getValidationInputPaths(cliOptions) {
     return getRepoPathsFromCli(cliOptions.paths);
   }
 
-  if (cliOptions.staged) {
-    return getStagedRepoPaths();
+  if (cliOptions.staged || cliOptions.base) {
+    return getDiffRepoPaths(cliOptions.base);
   }
 
   if (cliOptions.changed) {
@@ -1545,6 +1556,10 @@ async function resolveValidationTargets(allSkillDirs, cliOptions) {
     repositoryMarkdownPaths = new Set();
 
     for (const documentPath of documentPaths) {
+      if (!(await pathExists(documentPath))) {
+        continue;
+      }
+
       const repoDocumentPath = path
         .relative(root, documentPath)
         .replace(/\\/g, '/');
@@ -1555,7 +1570,9 @@ async function resolveValidationTargets(allSkillDirs, cliOptions) {
           repoDocumentPath,
           changedRepoPaths,
         )) {
-          repositoryMarkdownPaths.add(markdownPath);
+          if (await pathExists(markdownPath)) {
+            repositoryMarkdownPaths.add(markdownPath);
+          }
         }
         continue;
       }
@@ -1650,22 +1667,76 @@ async function resolveValidationTargets(allSkillDirs, cliOptions) {
   };
 }
 
-async function validateRepositoryDocs(markdownPaths = null) {
-  const markdownFiles = markdownPaths ? [...markdownPaths] : [];
-  const errors = [];
+async function listRepositoryMarkdownFiles() {
+  const markdownFiles = [];
 
-  if (!markdownPaths) {
-    for (const documentPath of documentPaths) {
-      const documentStats = await stat(documentPath);
+  for (const documentPath of documentPaths) {
+    if (!(await pathExists(documentPath))) {
+      continue;
+    }
 
-      if (documentStats.isDirectory()) {
-        markdownFiles.push(...(await listMarkdownFiles(documentPath)));
-        continue;
-      }
-
+    if ((await stat(documentPath)).isDirectory()) {
+      markdownFiles.push(...(await listMarkdownFiles(documentPath)));
+    } else {
       markdownFiles.push(documentPath);
     }
   }
+
+  return markdownFiles;
+}
+
+function getSkillMarkdownPaths(skillDir) {
+  return [
+    path.join(skillDir, 'SKILL.md'),
+    path.join(skillDir, 'references', 'integration-notes.md'),
+  ];
+}
+
+async function validateInboundMarkdownLinks(
+  changedRepoPaths,
+  repositoryMarkdownPaths,
+  skillDirs,
+  skillDirsToValidate,
+) {
+  const targetPaths = new Set();
+  for (const repoPath of changedRepoPaths) {
+    const targetPath = path.join(root, repoPath);
+    if (
+      path.extname(targetPath).toLowerCase() === '.md' ||
+      !(await pathExists(targetPath))
+    ) {
+      targetPaths.add(targetPath);
+    }
+  }
+
+  if (targetPaths.size === 0) {
+    return [];
+  }
+
+  const sourcePaths = [
+    ...(await listRepositoryMarkdownFiles()).filter(
+      (markdownPath) => !repositoryMarkdownPaths.has(markdownPath),
+    ),
+    ...skillDirs
+      .filter((skillDir) => !skillDirsToValidate.includes(skillDir))
+      .flatMap(getSkillMarkdownPaths),
+  ];
+  const errors = [];
+
+  for (const markdownPath of sourcePaths.sort()) {
+    if (await pathExists(markdownPath)) {
+      errors.push(...(await validateMarkdownLinks(markdownPath, targetPaths)));
+    }
+  }
+
+  return errors;
+}
+
+async function validateRepositoryDocs(markdownPaths) {
+  const markdownFiles = markdownPaths
+    ? [...markdownPaths]
+    : await listRepositoryMarkdownFiles();
+  const errors = [];
 
   for (const markdownPath of markdownFiles.sort()) {
     errors.push(...(await validateMarkdownLinks(markdownPath)));
@@ -1678,10 +1749,9 @@ async function validateSkillDir(skillDir) {
   const skillName = path.basename(skillDir);
   const schemaPath = path.join(skillDir, 'schemas', 'output.schema.json');
   const examplePath = path.join(skillDir, 'examples', 'output.json');
-  const skillPath = path.join(skillDir, 'SKILL.md');
+  const [skillPath, referenceNotesPath] = getSkillMarkdownPaths(skillDir);
   const agentMetadataPath = path.join(skillDir, 'agents', 'openai.yaml');
   const referencesDir = path.join(skillDir, 'references');
-  const referenceNotesPath = path.join(referencesDir, 'integration-notes.md');
 
   await ensureExists(skillPath);
   await ensureExists(schemaPath);
@@ -1773,13 +1843,12 @@ async function main() {
     fail('No skill directories found.');
   }
 
-  const { skillDirsToValidate, repositoryMarkdownPaths, noOpMessage } =
-    await resolveValidationTargets(skillDirs, cliOptions);
-
-  if (noOpMessage) {
-    console.log(noOpMessage);
-    return;
-  }
+  const {
+    changedRepoPaths,
+    skillDirsToValidate,
+    repositoryMarkdownPaths,
+    noOpMessage,
+  } = await resolveValidationTargets(skillDirs, cliOptions);
 
   for (const skillDir of skillDirsToValidate) {
     markdownErrors.push(...(await validateSkillDir(skillDir)));
@@ -1789,6 +1858,17 @@ async function main() {
     ...(await validateRepositoryDocs(repositoryMarkdownPaths)),
   );
 
+  if (repositoryMarkdownPaths && cliOptions.paths.length === 0) {
+    markdownErrors.push(
+      ...(await validateInboundMarkdownLinks(
+        changedRepoPaths,
+        repositoryMarkdownPaths,
+        skillDirs,
+        skillDirsToValidate,
+      )),
+    );
+  }
+
   if (markdownErrors.length > 0) {
     fail(
       formatMarkdownErrors(
@@ -1797,6 +1877,11 @@ async function main() {
         hiddenMarkdownFileLimit,
       ),
     );
+  }
+
+  if (noOpMessage) {
+    console.log(noOpMessage);
+    return;
   }
 
   const markdownScopeLabel = repositoryMarkdownPaths

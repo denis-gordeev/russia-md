@@ -99,22 +99,39 @@ async function initFixtureGitRepo(caseName) {
   return tempRoot;
 }
 
-async function runGitCase({ caseName, args = [], mutate, expectedText }) {
+async function runGitCase({
+  caseName,
+  args = [],
+  mutate,
+  expectSuccess = true,
+  expectedText,
+}) {
   const fixtureRoot = await initFixtureGitRepo(caseName);
 
-  if (mutate) {
-    await mutate(fixtureRoot);
+  try {
+    await mutate?.(fixtureRoot);
+    const run = () =>
+      execFile('node', [validatorPath, ...args], {
+        cwd: repoRoot,
+        env: {
+          ...process.env,
+          SKILL_VALIDATOR_ROOT: fixtureRoot,
+        },
+      });
+
+    if (expectSuccess) {
+      const { stdout, stderr } = await run();
+      assert.match(`${stdout}\n${stderr}`, expectedText);
+    } else {
+      await assert.rejects(run, ({ code, stderr }) => {
+        assert.equal(code, 1);
+        assert.match(stderr, expectedText);
+        return true;
+      });
+    }
+  } finally {
+    await rm(fixtureRoot, { recursive: true, force: true });
   }
-
-  const { stdout, stderr } = await execFile('node', [validatorPath, ...args], {
-    cwd: repoRoot,
-    env: {
-      ...process.env,
-      SKILL_VALIDATOR_ROOT: fixtureRoot,
-    },
-  });
-
-  assert.match(`${stdout}\n${stderr}`, expectedText);
 }
 
 async function main() {
@@ -866,6 +883,81 @@ async function main() {
     },
     expectedText:
       /No changed skill folders detected; validating changed repository markdown links only\.[\s\S]*Validated 0 skill example contract\(s\) and changed repository markdown links\./,
+  });
+
+  await runGitCase({
+    caseName: 'valid-minimal',
+    args: ['--base', 'HEAD^1'],
+    mutate: async (fixtureRoot) => {
+      const relativePath = 'docs/руководство -> новое.md';
+      await writeFile(
+        path.join(fixtureRoot, relativePath),
+        '# Руководство\n\n[Missing](missing.md)\n',
+      );
+      await execFile('git', ['add', relativePath], { cwd: fixtureRoot });
+      await execFile('git', ['commit', '-m', 'Change docs'], {
+        cwd: fixtureRoot,
+      });
+      const { stdout } = await execFile('git', ['status', '--porcelain'], {
+        cwd: fixtureRoot,
+      });
+      assert.equal(stdout, '');
+    },
+    expectSuccess: false,
+    expectedText:
+      /docs\/руководство -> новое\.md:3: broken local link "missing\.md"/,
+  });
+
+  await runGitCase({
+    caseName: 'valid-minimal',
+    args: ['--changed'],
+    mutate: async (fixtureRoot) => {
+      await execFile('git', ['mv', 'docs/guide.md', 'docs/гид -> новый.md'], {
+        cwd: fixtureRoot,
+      });
+    },
+    expectSuccess: false,
+    expectedText:
+      /skills\/shared\/references\/overview\.md:3: broken local link "\.\.\/\.\.\/\.\.\/docs\/guide\.md#fixture-guide"/,
+  });
+
+  await runGitCase({
+    caseName: 'valid-minimal',
+    args: ['--staged'],
+    mutate: async (fixtureRoot) => {
+      const readme = path.join(fixtureRoot, 'README.md');
+      await writeFile(readme, '# Fixture\n\n[Asset](notes/todo.txt)\n');
+      await execFile('git', ['commit', '-am', 'Link the asset'], {
+        cwd: fixtureRoot,
+      });
+      await execFile('git', ['rm', 'notes/todo.txt'], { cwd: fixtureRoot });
+    },
+    expectSuccess: false,
+    expectedText: /^README\.md:3: broken local link "notes\/todo\.txt"\n?$/,
+  });
+
+  await runGitCase({
+    caseName: 'valid-minimal',
+    args: ['--base', 'HEAD^1'],
+    mutate: async (fixtureRoot) => {
+      await writeFile(
+        path.join(fixtureRoot, 'README.md'),
+        '# Fixture\n\n[Unrelated](missing.md)\n',
+      );
+      await execFile('git', ['commit', '-am', 'Set up unrelated link'], {
+        cwd: fixtureRoot,
+      });
+      await writeFile(
+        path.join(fixtureRoot, 'skills/shared/references/overview.md'),
+        '# Renamed Overview\n',
+      );
+      await execFile('git', ['commit', '-am', 'Rename shared anchor'], {
+        cwd: fixtureRoot,
+      });
+    },
+    expectSuccess: false,
+    expectedText:
+      /^skills\/test-skill\/references\/integration-notes\.md:3: broken local anchor "\.\.\/\.\.\/shared\/references\/overview\.md#shared-overview" \(missing #shared-overview[^\n]*\)\n?$/,
   });
 
   await runCase('invalid-markdown-syntax', {

@@ -16,18 +16,6 @@ on:
       - "package-lock.json"
       - ".github/workflows/skills.yml"
   pull_request:
-    paths:
-      - "skills/**"
-      - "docs/**"
-      - "README.md"
-      - ".agents/**"
-      - "scripts/validate-skill-examples.mjs"
-      - "scripts/test-validate-skill-examples.mjs"
-      - "scripts/fixtures/skill-validator/**"
-      - ".nvmrc"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/skills.yml"
   workflow_dispatch:
 
 concurrency:
@@ -41,6 +29,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
@@ -49,7 +39,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Validate changed skills and repository markdown links
-        run: npm run check:skills:changed
+        run: npm run check:skills -- --base HEAD^1
 
   validate-full:
     needs: validate-changed
