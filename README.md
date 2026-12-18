@@ -133,7 +133,7 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Detect explicit HTML anchor IDs whose opening tags or attributes span multiple lines
 - [x] Add generated-anchor validation for Setext-style Markdown headings
 - [x] Add fixtures for collisions involving repeated heading suffixes such as `#guide-1`
-- [ ] Share one parsed anchor-definition index between integrity checks and local-link resolution
+- [x] Share one parsed anchor-definition index between integrity checks and local-link resolution
 - [ ] Add local-link validation for reference-style Markdown links and definitions
 - [ ] Add Setext-heading fixtures for inline formatting, escaped punctuation, and mixed ATX/Setext slug suffixes
 - [x] Recognize legacy `<a name="...">` anchors with the same duplicate and collision safeguards as `id="..."`
@@ -148,16 +148,22 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Add direct anchor-parser helper coverage for ignored Markdown syntax and multi-line line-number offsets
 - [x] Add mixed-newline fixtures for explicit-anchor parsing across LF, CRLF, and lone-CR inputs
 - [ ] Add a deterministic fuzz corpus for HTML tag, quote, and entity boundary combinations
-- [ ] Add percent-encoded local-path fixtures for reserved filename characters such as `%23`, `%25`, and encoded separators
-- [ ] Add mixed-newline fixture coverage for Setext headings and broken-link line diagnostics after front matter
-- [ ] Add malformed percent-encoding aggregation coverage when local paths and fragments fail in the same document
-- [ ] Add cache-behavior coverage when multiple source documents resolve anchors from the same edited Markdown target in one process
-- [ ] Add direct helper coverage for anchor-cache invalidation after front matter changes without a pathname change
+- [x] Add percent-encoded local-path fixtures for filenames containing `#` and `%`
+- [x] Add mixed-newline fixture coverage for Setext headings and broken-link line diagnostics after front matter
+- [x] Add malformed percent-encoding aggregation coverage when local paths and fragments fail in the same document
+- [x] Add cache-behavior coverage when multiple source documents resolve anchors from the same edited Markdown target in one process
+- [x] Add direct helper coverage for anchor-cache invalidation after front matter changes without a pathname change
 - [ ] Read Markdown and assets from the Git index in `--staged` mode so partially staged files are checked as they will be committed
 - [ ] Avoid rereading unchanged Markdown sources during inbound checks when their link targets can be reused
 - [ ] Cover asset-only pull requests in a workflow integration test
+- [ ] Define how encoded path separators should resolve and cover the behavior in fixtures
+- [ ] Make heading and explicit-anchor checks respect fenced code delimiter lengths and indentation
 
 ## Latest Round
+
+- Reused one content-aware anchor index for duplicate and collision diagnostics and for fragment resolution. Headings inside HTML comments no longer create anchors or trigger collisions.
+- Normalized line endings before parsing YAML front matter so mixed CRLF, LF, and lone-CR documents resolve Setext headings and report broken links on the original source lines.
+- Added regressions for shared targets edited between validations, diagnostic line offsets after front-matter edits, reserved filename characters, and multiple malformed URL escapes in one document.
 
 - Fixed pull-request validation on clean checkouts by comparing the merge commit with its base parent.
 - Added inbound Markdown link checks and Git regression fixtures for heading changes, file moves, and asset deletions.

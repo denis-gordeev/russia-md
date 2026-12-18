@@ -17,7 +17,7 @@ const agentMetadataSchemaPath = path.join(
   'agent-metadata.schema.json',
 );
 const markdownLinkPattern = /(?<!!)\[[^\]]+\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-const markdownAnchorCache = new Map();
+const markdownDocumentCache = new Map();
 const fullSkillValidationTriggers = [
   '.github/workflows/deploy.yml',
   '.github/workflows/skills.yml',
@@ -425,28 +425,32 @@ function splitMarkdownLines(value) {
   return value.split(/\r\n|[\n\r]/);
 }
 
-function getMarkdownBodyInfo(markdownRaw, markdownPath) {
+function getMarkdownDocument(markdownPath, markdownRaw) {
+  const cached = markdownDocumentCache.get(markdownPath);
+  if (cached?.markdownRaw === markdownRaw) {
+    return cached;
+  }
+
+  const normalized = markdownRaw.replace(/\r\n?/g, '\n');
   let parsed;
 
   try {
-    parsed = matter(markdownRaw);
+    // Keep caching here so a failed parse cannot leave a gray-matter cache entry.
+    parsed = matter(normalized, {});
   } catch (error) {
-    const pathLabel = markdownPath
-      ? path.relative(root, markdownPath)
-      : 'markdown document';
+    const pathLabel = path.relative(root, markdownPath);
     fail(`${pathLabel}: invalid YAML front matter (${error.message})`);
   }
 
-  const contentStartIndex = markdownRaw.indexOf(parsed.content);
-  const bodyStartLine =
-    contentStartIndex === -1
-      ? 1
-      : countNewlines(markdownRaw.slice(0, contentStartIndex)) + 1;
-
-  return {
+  const contentStartIndex = normalized.length - parsed.content.length;
+  const document = {
+    markdownRaw,
     content: parsed.content,
-    bodyStartLine,
+    bodyStartLine: countNewlines(normalized.slice(0, contentStartIndex)) + 1,
+    anchorIndex: null,
   };
+  markdownDocumentCache.set(markdownPath, document);
+  return document;
 }
 
 function getLineNumberForIndex(content, index, bodyStartLine) {
@@ -824,87 +828,12 @@ function getSetextHeadingCandidate(line, syntaxMaskedLine, inHtmlComment) {
   return line.trim();
 }
 
-async function getMarkdownAnchors(markdownPath) {
-  const markdownRaw = await readFile(markdownPath, 'utf8');
-  const cachedAnchors = markdownAnchorCache.get(markdownPath);
-
-  if (cachedAnchors?.markdownRaw === markdownRaw) {
-    return cachedAnchors.anchors;
+function getMarkdownAnchorIndex(markdownPath, document) {
+  if (document.anchorIndex) {
+    return document.anchorIndex;
   }
 
-  const { content } = getMarkdownBodyInfo(markdownRaw, markdownPath);
-  const anchors = new Set();
-  const explicitAnchorDefinitions = getExplicitHtmlAnchorDefinitions(content);
-  const slugCounts = new Map();
-  const lines = splitMarkdownLines(content);
-  const ignoredSyntaxState = { inHtmlComment: false };
-  let activeFence = null;
-  let previousSetextHeading = null;
-
-  for (const line of lines) {
-    const fenceMatch = ignoredSyntaxState.inHtmlComment
-      ? null
-      : line.match(/^(```+|~~~+)/);
-
-    if (fenceMatch) {
-      const currentFence = fenceMatch[1][0];
-
-      if (activeFence === currentFence) {
-        activeFence = null;
-      } else if (!activeFence) {
-        activeFence = currentFence;
-      }
-
-      previousSetextHeading = null;
-      continue;
-    }
-
-    if (activeFence) {
-      previousSetextHeading = null;
-      continue;
-    }
-
-    const wasInHtmlComment = ignoredSyntaxState.inHtmlComment;
-    const explicitAnchorLine = maskAnchorLikeHtmlInMarkdownSyntax(
-      line,
-      ignoredSyntaxState,
-    );
-
-    const headingDefinition = getMarkdownHeadingDefinition(
-      line,
-      previousSetextHeading,
-    );
-    if (headingDefinition) {
-      const baseSlug = createMarkdownSlug(headingDefinition.text);
-
-      if (baseSlug) {
-        const nextCount = slugCounts.get(baseSlug) ?? 0;
-        const uniqueSlug =
-          nextCount === 0 ? baseSlug : `${baseSlug}-${nextCount}`;
-
-        slugCounts.set(baseSlug, nextCount + 1);
-        anchors.add(uniqueSlug);
-      }
-    }
-
-    previousSetextHeading = getSetextHeadingCandidate(
-      line,
-      explicitAnchorLine,
-      wasInHtmlComment || ignoredSyntaxState.inHtmlComment,
-    );
-  }
-
-  for (const { anchor } of explicitAnchorDefinitions) {
-    if (anchor) {
-      anchors.add(anchor);
-    }
-  }
-
-  markdownAnchorCache.set(markdownPath, { anchors, markdownRaw });
-  return anchors;
-}
-
-function findAnchorDefinitionErrors(markdownPath, content, bodyStartLine) {
+  const { content, bodyStartLine } = document;
   const explicitAnchorDefinitions = getExplicitHtmlAnchorDefinitions(
     content,
     bodyStartLine,
@@ -921,6 +850,7 @@ function findAnchorDefinitionErrors(markdownPath, content, bodyStartLine) {
   const explicitDefinitionLines = new Map();
   const headingDefinitionLines = new Map();
   const slugCounts = new Map();
+  const anchors = new Set();
   const errors = [];
   const lines = splitMarkdownLines(content);
   const ignoredSyntaxState = { inHtmlComment: false };
@@ -957,10 +887,9 @@ function findAnchorDefinitionErrors(markdownPath, content, bodyStartLine) {
       ignoredSyntaxState,
     );
     const lineNumber = bodyStartLine + lineIndex;
-    const headingDefinition = getMarkdownHeadingDefinition(
-      line,
-      previousSetextHeading,
-    );
+    const headingDefinition = wasInHtmlComment
+      ? null
+      : getMarkdownHeadingDefinition(line, previousSetextHeading);
 
     if (headingDefinition) {
       const baseSlug = createMarkdownSlug(headingDefinition.text);
@@ -974,6 +903,7 @@ function findAnchorDefinitionErrors(markdownPath, content, bodyStartLine) {
 
         slugCounts.set(baseSlug, nextCount + 1);
         headingDefinitionLines.set(uniqueSlug, headingLineNumber);
+        anchors.add(uniqueSlug);
 
         if (explicitDefinitionLine !== undefined) {
           errors.push(
@@ -1007,6 +937,7 @@ function findAnchorDefinitionErrors(markdownPath, content, bodyStartLine) {
       }
 
       explicitDefinitionLines.set(anchor, explicitLineNumber);
+      anchors.add(anchor);
 
       const headingDefinitionLine = headingDefinitionLines.get(anchor);
       if (headingDefinitionLine !== undefined) {
@@ -1023,19 +954,18 @@ function findAnchorDefinitionErrors(markdownPath, content, bodyStartLine) {
     );
   }
 
-  return errors;
+  document.anchorIndex = { anchors, errors };
+  return document.anchorIndex;
 }
 
 export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
   const markdownRaw = await readFile(markdownPath, 'utf8');
-  const { content, bodyStartLine } = getMarkdownBodyInfo(
-    markdownRaw,
-    markdownPath,
-  );
+  const document = getMarkdownDocument(markdownPath, markdownRaw);
+  const { content, bodyStartLine } = document;
   const matches = [...content.matchAll(markdownLinkPattern)];
   const errors = targetPaths
     ? []
-    : findAnchorDefinitionErrors(markdownPath, content, bodyStartLine);
+    : [...getMarkdownAnchorIndex(markdownPath, document).errors];
 
   for (const match of matches) {
     const rawTarget = match[1];
@@ -1097,7 +1027,14 @@ export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
       continue;
     }
 
-    const anchors = await getMarkdownAnchors(resolvedTarget);
+    const targetDocument =
+      resolvedTarget === markdownPath
+        ? document
+        : getMarkdownDocument(
+            resolvedTarget,
+            await readFile(resolvedTarget, 'utf8'),
+          );
+    const { anchors } = getMarkdownAnchorIndex(resolvedTarget, targetDocument);
 
     if (!anchors.has(decodedFragment)) {
       const suggestedAnchors = getNearestAnchorSuggestions(

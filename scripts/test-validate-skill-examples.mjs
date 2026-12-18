@@ -141,14 +141,86 @@ async function main() {
   const cacheFixturePath = path.join(cacheFixtureRoot, 'cache.md');
 
   try {
+    const otherDocuments = ['source-one.md', 'source-two.md'].map((name) =>
+      path.join(cacheFixtureRoot, name),
+    );
+    await Promise.all(
+      otherDocuments.map((file) => writeFile(file, '[Jump](cache.md#alpha)\n')),
+    );
+
     await writeFile(cacheFixturePath, '# Alpha\n\n[Jump](#alpha)\n');
     assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), []);
+    for (const file of otherDocuments) {
+      assert.deepEqual(await validateMarkdownLinks(file), []);
+    }
 
     await writeFile(cacheFixturePath, '# Bravo\n\n[Jump](#bravo)\n');
     assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), []);
+    for (const file of otherDocuments) {
+      assert.deepEqual(await validateMarkdownLinks(file), [
+        `${path.relative(repoRoot, file)}:1: broken local anchor "cache.md#alpha" (missing #alpha)`,
+      ]);
+    }
 
     await writeFile(cacheFixturePath, '# Alpha\n\n[Jump](#alpha)\n');
     assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), []);
+
+    await writeFile(
+      cacheFixturePath,
+      '---\r\ntitle: Guide\r---\rVisible Guide\n=============\r\n\r[Visible](#visible-guide)\r[Missing](#missing)\n',
+    );
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${path.relative(repoRoot, cacheFixturePath)}:8: broken local anchor "#missing" (missing #missing)`,
+    ]);
+
+    const duplicateAnchors = '<div id="guide"></div>\n\n# Guide\n';
+    const cachePathLabel = path.relative(repoRoot, cacheFixturePath);
+    await writeFile(
+      cacheFixturePath,
+      `---\ntitle: Guide\n---\n${duplicateAnchors}`,
+    );
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:6: generated heading anchor "guide" collides with explicit HTML anchor defined on line 4`,
+    ]);
+    await writeFile(
+      cacheFixturePath,
+      `---\ntitle: Guide\ntags: []\n---\n${duplicateAnchors}`,
+    );
+    const updatedDiagnostics = [
+      `${cachePathLabel}:7: generated heading anchor "guide" collides with explicit HTML anchor defined on line 5`,
+    ];
+    assert.deepEqual(
+      await validateMarkdownLinks(cacheFixturePath),
+      updatedDiagnostics,
+    );
+    assert.deepEqual(
+      await validateMarkdownLinks(cacheFixturePath),
+      updatedDiagnostics,
+    );
+
+    await writeFile(
+      cacheFixturePath,
+      '<!--\n# Hidden Guide\n-->\n\n<div id="hidden-guide"></div>\n\n[Jump](#hidden-guide)\n',
+    );
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), []);
+
+    await writeFile(
+      cacheFixturePath,
+      '<!--\n# Hidden Guide\n-->\n\n[Jump](#hidden-guide)\n',
+    );
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${path.relative(repoRoot, cacheFixturePath)}:5: broken local anchor "#hidden-guide" (missing #hidden-guide)`,
+    ]);
+
+    await writeFile(path.join(cacheFixtureRoot, 'Guide #100%.md'), '# Guide\n');
+    await writeFile(
+      cacheFixturePath,
+      '[Valid](Guide%20%23100%25.md#guide)\n[Bad path](Guide%ZZ.md)\n[Bad fragment](Guide%20%23100%25.md#%ZZ)\n',
+    );
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:2: malformed percent-encoding in local path "Guide%ZZ.md" (path "Guide%ZZ.md")`,
+      `${cachePathLabel}:3: malformed percent-encoding in local anchor "Guide%20%23100%25.md#%ZZ" (fragment #%ZZ)`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }
