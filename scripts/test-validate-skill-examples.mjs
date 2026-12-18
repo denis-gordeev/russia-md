@@ -221,6 +221,53 @@ async function main() {
       `${cachePathLabel}:2: malformed percent-encoding in local path "Guide%ZZ.md" (path "Guide%ZZ.md")`,
       `${cachePathLabel}:3: malformed percent-encoding in local anchor "Guide%20%23100%25.md#%ZZ" (fragment #%ZZ)`,
     ]);
+
+    const fencedMarkdown = [
+      '  ````markdown',
+      '```',
+      '~~~~',
+      '```` with-trailing-text',
+      '    ````',
+      '# Hidden ATX',
+      'Hidden Setext',
+      '-------------',
+      '<div id="visible-heading"></div>',
+      '<div id="hidden-html"></div>',
+      '   `````  \t',
+      '',
+      ' ~~~ example`info',
+      '<div id="hidden-tilde"></div>',
+      ' ~~~',
+      '',
+      '    ```',
+      '',
+      '```invalid`info',
+      '',
+      '# Visible Heading',
+      '<div id="visible-html"></div>',
+      '',
+      '[Visible heading](#visible-heading) [Visible HTML](#visible-html)',
+      '[Hidden ATX](#hidden-atx) [Hidden Setext](#hidden-setext)',
+      '[Hidden HTML](#hidden-html) [Hidden tilde](#hidden-tilde)',
+      '',
+      '```',
+      '<div id="hidden-unclosed"></div>',
+    ].join('\n');
+    assert.deepEqual(getExplicitHtmlAnchorDefinitions(fencedMarkdown), [
+      {
+        anchor: 'visible-html',
+        attributeName: 'id',
+        lineIndex: 21,
+        lineNumber: 22,
+      },
+    ]);
+    await writeFile(cacheFixturePath, fencedMarkdown);
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:25: broken local anchor "#hidden-atx" (missing #hidden-atx)`,
+      `${cachePathLabel}:25: broken local anchor "#hidden-setext" (missing #hidden-setext)`,
+      `${cachePathLabel}:26: broken local anchor "#hidden-html" (missing #hidden-html)`,
+      `${cachePathLabel}:26: broken local anchor "#hidden-tilde" (missing #hidden-tilde)`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }

@@ -157,9 +157,14 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [ ] Avoid rereading unchanged Markdown sources during inbound checks when their link targets can be reused
 - [ ] Cover asset-only pull requests in a workflow integration test
 - [ ] Define how encoded path separators should resolve and cover the behavior in fixtures
-- [ ] Make heading and explicit-anchor checks respect fenced code delimiter lengths and indentation
+- [x] Make heading and explicit-anchor checks respect fenced code delimiter lengths and indentation
+- [ ] Ignore local Markdown link examples inside fenced code while preserving source line numbers
+- [ ] Add anchor and link fixtures for code blocks nested in lists and blockquotes
+- [ ] Check how indented code blocks and indented headings affect anchor resolution
 
 ## Latest Round
+
+- Fixed heading and explicit HTML anchor checks for fenced code blocks. Closing fences must use the same character, be at least as long as the opening fence, and have no trailing text. Added regressions for indentation, unclosed blocks, and links to anchors shown only in code examples.
 
 - Reused one content-aware anchor index for duplicate and collision diagnostics and for fragment resolution. Headings inside HTML comments no longer create anchors or trigger collisions.
 - Normalized line endings before parsing YAML front matter so mixed CRLF, LF, and lone-CR documents resolve Setext headings and report broken links on the original source lines.

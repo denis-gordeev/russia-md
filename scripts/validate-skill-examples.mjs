@@ -673,31 +673,43 @@ function maskAnchorLikeHtmlInMarkdownSyntax(line, state) {
   return masked.join('');
 }
 
+function isFencedCodeLine(line, state) {
+  if (state.inHtmlComment) {
+    return false;
+  }
+
+  const match = /^ {0,3}(`{3,}|~{3,})(.*)$/s.exec(line);
+  if (!match) {
+    return state.fence !== null;
+  }
+
+  const [, delimiter, suffix] = match;
+  if (state.fence) {
+    if (
+      delimiter[0] === state.fence[0] &&
+      delimiter.length >= state.fence.length &&
+      /^[ \t]*$/.test(suffix)
+    ) {
+      state.fence = null;
+    }
+    return true;
+  }
+
+  if (delimiter[0] === '`' && suffix.includes('`')) {
+    return false;
+  }
+
+  state.fence = delimiter;
+  return true;
+}
+
 export function getExplicitHtmlAnchorDefinitions(content, bodyStartLine = 1) {
   const lines = splitMarkdownLines(content);
   const maskedLines = [];
-  const ignoredSyntaxState = { inHtmlComment: false };
-  let activeFence = null;
+  const ignoredSyntaxState = { inHtmlComment: false, fence: null };
 
   for (const line of lines) {
-    const fenceMatch = ignoredSyntaxState.inHtmlComment
-      ? null
-      : line.match(/^(```+|~~~+)/);
-
-    if (fenceMatch) {
-      const currentFence = fenceMatch[1][0];
-
-      if (activeFence === currentFence) {
-        activeFence = null;
-      } else if (!activeFence) {
-        activeFence = currentFence;
-      }
-
-      maskedLines.push(' '.repeat(line.length));
-      continue;
-    }
-
-    if (activeFence) {
+    if (isFencedCodeLine(line, ignoredSyntaxState)) {
       maskedLines.push(' '.repeat(line.length));
       continue;
     }
@@ -853,30 +865,12 @@ function getMarkdownAnchorIndex(markdownPath, document) {
   const anchors = new Set();
   const errors = [];
   const lines = splitMarkdownLines(content);
-  const ignoredSyntaxState = { inHtmlComment: false };
-  let activeFence = null;
+  const ignoredSyntaxState = { inHtmlComment: false, fence: null };
   let previousSetextHeading = null;
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const line = lines[lineIndex];
-    const fenceMatch = ignoredSyntaxState.inHtmlComment
-      ? null
-      : line.match(/^(```+|~~~+)/);
-
-    if (fenceMatch) {
-      const currentFence = fenceMatch[1][0];
-
-      if (activeFence === currentFence) {
-        activeFence = null;
-      } else if (!activeFence) {
-        activeFence = currentFence;
-      }
-
-      previousSetextHeading = null;
-      continue;
-    }
-
-    if (activeFence) {
+    if (isFencedCodeLine(line, ignoredSyntaxState)) {
       previousSetextHeading = null;
       continue;
     }
