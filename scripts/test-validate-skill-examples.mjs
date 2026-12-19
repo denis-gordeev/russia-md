@@ -268,6 +268,34 @@ async function main() {
       `${cachePathLabel}:26: broken local anchor "#hidden-html" (missing #hidden-html)`,
       `${cachePathLabel}:26: broken local anchor "#hidden-tilde" (missing #hidden-tilde)`,
     ]);
+
+    await writeFile(
+      cacheFixturePath,
+      [
+        '---\r\n',
+        'title: Fixture\r\n',
+        '---\r',
+        '[Visible before](before.md)\n',
+        '  ````markdown\r\n',
+        '```\n',
+        '```` trailing text\n',
+        '[Example](missing.md)\r',
+        '   ````` \t\n',
+        '[Visible label\n',
+        'on two lines](after.md)\r\n',
+        '<!--\n',
+        '```\n',
+        '-->\n',
+        '[Visible after comment](comment.md)\n',
+        '~~~markdown\r',
+        '[Unclosed example](#missing-anchor)\n',
+      ].join(''),
+    );
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:4: broken local link "before.md"`,
+      `${cachePathLabel}:10: broken local link "after.md"`,
+      `${cachePathLabel}:15: broken local link "comment.md"`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }
@@ -1053,6 +1081,23 @@ async function main() {
     },
     expectSuccess: false,
     expectedText: /^README\.md:3: broken local link "notes\/todo\.txt"\n?$/,
+  });
+
+  await runGitCase({
+    caseName: 'valid-minimal',
+    args: ['--staged'],
+    mutate: async (fixtureRoot) => {
+      await writeFile(
+        path.join(fixtureRoot, 'README.md'),
+        '# Fixture\n\n```markdown\n[Asset example](notes/todo.txt)\n```\n',
+      );
+      await execFile('git', ['commit', '-am', 'Show an example link'], {
+        cwd: fixtureRoot,
+      });
+      await execFile('git', ['rm', 'notes/todo.txt'], { cwd: fixtureRoot });
+    },
+    expectedText:
+      /No changed skill folders or tracked repository markdown docs detected/,
   });
 
   await runGitCase({

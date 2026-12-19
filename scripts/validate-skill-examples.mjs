@@ -952,23 +952,57 @@ function getMarkdownAnchorIndex(markdownPath, document) {
   return document.anchorIndex;
 }
 
+function* getUnfencedMarkdownBlocks(content, bodyStartLine) {
+  const state = { inHtmlComment: false, fence: null };
+  let blockLines = [];
+  let startLine = bodyStartLine;
+
+  for (const [index, line] of splitMarkdownLines(content).entries()) {
+    if (isFencedCodeLine(line, state)) {
+      if (blockLines.length > 0) {
+        yield { text: blockLines.join('\n'), startLine };
+        blockLines = [];
+      }
+      startLine = bodyStartLine + index + 1;
+      continue;
+    }
+
+    // Track HTML comments so a fence marker in a comment cannot hide links.
+    maskAnchorLikeHtmlInMarkdownSyntax(line, state);
+    blockLines.push(line);
+  }
+
+  if (blockLines.length > 0) {
+    yield { text: blockLines.join('\n'), startLine };
+  }
+}
+
+function* getMarkdownLinkTargets(content, bodyStartLine) {
+  for (const { text, startLine } of getUnfencedMarkdownBlocks(
+    content,
+    bodyStartLine,
+  )) {
+    for (const match of text.matchAll(markdownLinkPattern)) {
+      yield {
+        rawTarget: match[1],
+        lineNumber: getLineNumberForIndex(text, match.index, startLine),
+      };
+    }
+  }
+}
+
 export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
   const markdownRaw = await readFile(markdownPath, 'utf8');
   const document = getMarkdownDocument(markdownPath, markdownRaw);
   const { content, bodyStartLine } = document;
-  const matches = [...content.matchAll(markdownLinkPattern)];
   const errors = targetPaths
     ? []
     : [...getMarkdownAnchorIndex(markdownPath, document).errors];
 
-  for (const match of matches) {
-    const rawTarget = match[1];
-    const lineNumber = getLineNumberForIndex(
-      content,
-      match.index ?? 0,
-      bodyStartLine,
-    );
-
+  for (const { rawTarget, lineNumber } of getMarkdownLinkTargets(
+    content,
+    bodyStartLine,
+  )) {
     if (!rawTarget || shouldSkipLink(rawTarget)) {
       continue;
     }

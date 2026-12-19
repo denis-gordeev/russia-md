@@ -158,11 +158,15 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [ ] Cover asset-only pull requests in a workflow integration test
 - [ ] Define how encoded path separators should resolve and cover the behavior in fixtures
 - [x] Make heading and explicit-anchor checks respect fenced code delimiter lengths and indentation
-- [ ] Ignore local Markdown link examples inside fenced code while preserving source line numbers
+- [x] Ignore local Markdown link examples inside top-level fenced code while preserving source line numbers
 - [ ] Add anchor and link fixtures for code blocks nested in lists and blockquotes
 - [ ] Check how indented code blocks and indented headings affect anchor resolution
+- [ ] Ignore local links inside inline code and HTML comments while validating links on the same line
+- [ ] Add a committed-range fixture for a moved asset referenced from both prose and a template code block
 
 ## Latest Round
+
+- Local-link validation skips examples in top-level backtick and tilde fences, including when checking inbound links after a target is deleted. Fixtures cover mixed line endings, front matter, and multi-line prose links with exact diagnostic line numbers.
 
 - Fixed heading and explicit HTML anchor checks for fenced code blocks. Closing fences must use the same character, be at least as long as the opening fence, and have no trailing text. Added regressions for indentation, unclosed blocks, and links to anchors shown only in code examples.
 
