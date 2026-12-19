@@ -621,7 +621,7 @@ function formatNearestAnchorSuggestions(suggestions) {
     .join(', ')}${truncatedSuffix}`;
 }
 
-function maskAnchorLikeHtmlInMarkdownSyntax(line, state) {
+function maskIgnoredMarkdownSyntax(line, state) {
   const masked = line.split('');
   let index = 0;
 
@@ -651,6 +651,11 @@ function maskAnchorLikeHtmlInMarkdownSyntax(line, state) {
       continue;
     }
 
+    if (line[index] === '\\' && /[\\`]/.test(line[index + 1] ?? '')) {
+      index += 2;
+      continue;
+    }
+
     if (line[index] === '`') {
       let delimiterEnd = index + 1;
 
@@ -658,12 +663,17 @@ function maskAnchorLikeHtmlInMarkdownSyntax(line, state) {
         delimiterEnd += 1;
       }
 
-      const delimiter = line.slice(index, delimiterEnd);
-      const closingIndex = line.indexOf(delimiter, delimiterEnd);
-      const endIndex =
-        closingIndex === -1 ? line.length : closingIndex + delimiter.length;
-      maskRange(index, endIndex);
-      index = endIndex;
+      const backtickRuns = /`+/g;
+      backtickRuns.lastIndex = delimiterEnd;
+      let closingRun;
+      while ((closingRun = backtickRuns.exec(line))) {
+        if (closingRun[0].length === delimiterEnd - index) {
+          maskRange(index, backtickRuns.lastIndex);
+          break;
+        }
+      }
+
+      index = closingRun ? backtickRuns.lastIndex : delimiterEnd;
       continue;
     }
 
@@ -714,9 +724,7 @@ export function getExplicitHtmlAnchorDefinitions(content, bodyStartLine = 1) {
       continue;
     }
 
-    maskedLines.push(
-      maskAnchorLikeHtmlInMarkdownSyntax(line, ignoredSyntaxState),
-    );
+    maskedLines.push(maskIgnoredMarkdownSyntax(line, ignoredSyntaxState));
   }
 
   const maskedContent = maskedLines.join('\n');
@@ -876,7 +884,7 @@ function getMarkdownAnchorIndex(markdownPath, document) {
     }
 
     const wasInHtmlComment = ignoredSyntaxState.inHtmlComment;
-    const explicitAnchorLine = maskAnchorLikeHtmlInMarkdownSyntax(
+    const explicitAnchorLine = maskIgnoredMarkdownSyntax(
       line,
       ignoredSyntaxState,
     );
@@ -955,34 +963,52 @@ function getMarkdownAnchorIndex(markdownPath, document) {
 function* getUnfencedMarkdownBlocks(content, bodyStartLine) {
   const state = { inHtmlComment: false, fence: null };
   let blockLines = [];
+  let maskedLines = [];
   let startLine = bodyStartLine;
 
   for (const [index, line] of splitMarkdownLines(content).entries()) {
     if (isFencedCodeLine(line, state)) {
       if (blockLines.length > 0) {
-        yield { text: blockLines.join('\n'), startLine };
+        yield {
+          text: blockLines.join('\n'),
+          masked: maskedLines.join('\n'),
+          startLine,
+        };
         blockLines = [];
+        maskedLines = [];
       }
       startLine = bodyStartLine + index + 1;
       continue;
     }
 
-    // Track HTML comments so a fence marker in a comment cannot hide links.
-    maskAnchorLikeHtmlInMarkdownSyntax(line, state);
+    maskedLines.push(maskIgnoredMarkdownSyntax(line, state));
     blockLines.push(line);
   }
 
   if (blockLines.length > 0) {
-    yield { text: blockLines.join('\n'), startLine };
+    yield {
+      text: blockLines.join('\n'),
+      masked: maskedLines.join('\n'),
+      startLine,
+    };
   }
 }
 
 function* getMarkdownLinkTargets(content, bodyStartLine) {
-  for (const { text, startLine } of getUnfencedMarkdownBlocks(
+  for (const { text, masked, startLine } of getUnfencedMarkdownBlocks(
     content,
     bodyStartLine,
   )) {
-    for (const match of text.matchAll(markdownLinkPattern)) {
+    const linkPattern = new RegExp(markdownLinkPattern);
+    let match;
+    while ((match = linkPattern.exec(text))) {
+      const labelEnd = match.index + match[0].indexOf('](');
+      if (masked[match.index] !== '[' || masked[labelEnd] !== ']') {
+        // A hidden opening bracket can consume a later visible link's label.
+        linkPattern.lastIndex = match.index + 1;
+        continue;
+      }
+
       yield {
         rawTarget: match[1],
         lineNumber: getLineNumberForIndex(text, match.index, startLine),

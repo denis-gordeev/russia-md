@@ -161,10 +161,14 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Ignore local Markdown link examples inside top-level fenced code while preserving source line numbers
 - [ ] Add anchor and link fixtures for code blocks nested in lists and blockquotes
 - [ ] Check how indented code blocks and indented headings affect anchor resolution
-- [ ] Ignore local links inside inline code and HTML comments while validating links on the same line
+- [x] Ignore local links inside single-line code spans and HTML comments while validating adjacent prose links
+- [ ] Cover multi-line inline code spans without suppressing links in the next paragraph
+- [ ] Add link fixtures for HTML comments inside link labels and Markdown punctuation escaped before link labels
 - [ ] Add a committed-range fixture for a moved asset referenced from both prose and a template code block
 
 ## Latest Round
+
+- Local-link validation ignores links inside single-line code spans and HTML comments, including during inbound checks. Prose links on the same line still report their original line numbers, and escaped or unmatched backticks leave prose visible.
 
 - Local-link validation skips examples in top-level backtick and tilde fences, including when checking inbound links after a target is deleted. Fixtures cover mixed line endings, front matter, and multi-line prose links with exact diagnostic line numbers.
 

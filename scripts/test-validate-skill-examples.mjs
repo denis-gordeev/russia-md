@@ -296,6 +296,48 @@ async function main() {
       `${cachePathLabel}:10: broken local link "after.md"`,
       `${cachePathLabel}:15: broken local link "comment.md"`,
     ]);
+
+    await writeFile(
+      cacheFixturePath,
+      [
+        '---\r\ntitle: Fixture\r\n---\r',
+        '`[Example](inline.md)` [Visible `command`](first.md)\n',
+        '<!-- [Example](comment.md)\r',
+        '```\n',
+        '[Still a comment](second-comment.md) --> [Visible](second.md)\r\n',
+        '`` longer code ``` [Still code](long-code.md) `` [Visible](third.md)\n',
+        '`` unmatched delimiter [Visible](fourth.md)\r',
+        '\\` escaped delimiter [Visible](fifth.md)\n',
+        '`[unfinished` [Visible](sixth.md)\n',
+        '[Visible](literal`backticks`.md)\n',
+        '[unfinished <!-- ](comment-end.md) --> [Visible](seventh.md)\n',
+      ].join(''),
+    );
+    const visibleLinkDiagnostics = [
+      `${cachePathLabel}:4: broken local link "first.md"`,
+      `${cachePathLabel}:7: broken local link "second.md"`,
+      `${cachePathLabel}:8: broken local link "third.md"`,
+      `${cachePathLabel}:9: broken local link "fourth.md"`,
+      `${cachePathLabel}:10: broken local link "fifth.md"`,
+      `${cachePathLabel}:11: broken local link "sixth.md"`,
+      `${cachePathLabel}:12: broken local link "literal\`backticks\`.md"`,
+      `${cachePathLabel}:13: broken local link "seventh.md"`,
+    ];
+    assert.deepEqual(
+      await validateMarkdownLinks(cacheFixturePath),
+      visibleLinkDiagnostics,
+    );
+    assert.deepEqual(
+      await validateMarkdownLinks(
+        cacheFixturePath,
+        new Set(
+          ['inline.md', 'second-comment.md', 'second.md'].map((name) =>
+            path.join(cacheFixtureRoot, name),
+          ),
+        ),
+      ),
+      [visibleLinkDiagnostics[1]],
+    );
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }
