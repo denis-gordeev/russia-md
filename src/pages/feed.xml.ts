@@ -20,7 +20,7 @@ export async function GET() {
     description: string;
     link: string;
     guid: string;
-    pubDate: string;
+    publishedAt: Date | null;
     category: string;
   }> = [];
 
@@ -30,9 +30,9 @@ export async function GET() {
     try {
       const folderPath = resolve(process.cwd(), 'russia-knowledge', folderName);
       const files = await readdir(folderPath);
-      const markdownFiles = files.filter(
-        (file) => file.endsWith('.md') && !file.startsWith('_'),
-      );
+      const markdownFiles = files
+        .filter((file) => file.endsWith('.md') && !file.startsWith('_'))
+        .sort();
 
       for (const file of markdownFiles) {
         try {
@@ -40,6 +40,7 @@ export async function GET() {
           const fileContent = await readFile(filePath, 'utf-8');
           const { data: frontmatter, content } = matter(fileContent);
           const slug = basename(file, '.md').normalize('NFC');
+          const date = new Date(frontmatter.date ?? NaN);
           const description =
             frontmatter.description ||
             content
@@ -55,7 +56,7 @@ export async function GET() {
             description,
             link: `${guid}/`,
             guid,
-            pubDate: new Date(frontmatter.date || Date.now()).toUTCString(),
+            publishedAt: Number.isNaN(date.getTime()) ? null : date,
             category: categorySlug,
           });
         } catch {}
@@ -64,8 +65,12 @@ export async function GET() {
   }
 
   articles.sort(
-    (a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime(),
+    (a, b) =>
+      (b.publishedAt?.getTime() ?? -Infinity) -
+      (a.publishedAt?.getTime() ?? -Infinity),
   );
+  // Use the newest article date so rebuilding the same content leaves the feed unchanged.
+  const channelDate = articles[0]?.publishedAt?.toUTCString();
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
@@ -73,8 +78,7 @@ export async function GET() {
     <title>Russia.md</title>
     <description>Open-source, AI-friendly knowledge base about Russia.</description>
     <link>${siteUrl}</link>
-    <language>en</language>
-    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
+    <language>en</language>${channelDate ? `\n    <lastBuildDate>${channelDate}</lastBuildDate>` : ''}
     <atom:link href="${siteUrl}/feed.xml" rel="self" type="application/rss+xml" />
 ${articles
   .slice(0, 50)
@@ -83,8 +87,7 @@ ${articles
       <title>${escapeXml(article.title)}</title>
       <description>${escapeXml(article.description)}</description>
       <link>${article.link}</link>
-      <guid isPermaLink="true">${article.guid}</guid>
-      <pubDate>${article.pubDate}</pubDate>
+      <guid isPermaLink="true">${article.guid}</guid>${article.publishedAt ? `\n      <pubDate>${article.publishedAt.toUTCString()}</pubDate>` : ''}
       <category>${article.category}</category>
     </item>`,
   )
