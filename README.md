@@ -163,10 +163,15 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [ ] Check how indented code blocks and indented headings affect anchor resolution
 - [x] Ignore local links inside single-line code spans and HTML comments while validating adjacent prose links
 - [ ] Cover multi-line inline code spans without suppressing links in the next paragraph
-- [ ] Add link fixtures for HTML comments inside link labels and Markdown punctuation escaped before link labels
+- [x] Handle escaped opening and closing brackets and escaped image markers in local link validation
+- [ ] Compare HTML comments inside link labels with the site renderer before defining which destination to validate
+- [ ] Add fixtures for nested brackets and inline code containing Markdown punctuation inside link labels
+- [ ] Check whether escaped parentheses in local link destinations resolve to the rendered path
 - [ ] Add a committed-range fixture for a moved asset referenced from both prose and a template code block
 
 ## Latest Round
+
+- Local-link validation follows backslash escaping around link brackets and image markers. Regression fixtures cover literal link examples, real links after escaped backslashes or exclamation marks, and escaped closing brackets inside labels. Diagnostics preserve the physical source line.
 
 - Local-link validation ignores links inside single-line code spans and HTML comments, including during inbound checks. Prose links on the same line still report their original line numbers, and escaped or unmatched backticks leave prose visible.
 

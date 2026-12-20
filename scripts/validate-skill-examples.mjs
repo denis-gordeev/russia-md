@@ -16,7 +16,8 @@ const agentMetadataSchemaPath = path.join(
   'schemas',
   'agent-metadata.schema.json',
 );
-const markdownLinkPattern = /(?<!!)\[[^\]]+\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+const markdownLinkPattern =
+  /\[((?:\\[\s\S]|[^\]\\])+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 const markdownDocumentCache = new Map();
 const fullSkillValidationTriggers = [
   '.github/workflows/deploy.yml',
@@ -994,6 +995,14 @@ function* getUnfencedMarkdownBlocks(content, bodyStartLine) {
   }
 }
 
+function isEscapedMarkdownPunctuation(text, index) {
+  let backslashCount = 0;
+  while (text[index - backslashCount - 1] === '\\') {
+    backslashCount += 1;
+  }
+  return backslashCount % 2 === 1;
+}
+
 function* getMarkdownLinkTargets(content, bodyStartLine) {
   for (const { text, masked, startLine } of getUnfencedMarkdownBlocks(
     content,
@@ -1002,15 +1011,23 @@ function* getMarkdownLinkTargets(content, bodyStartLine) {
     const linkPattern = new RegExp(markdownLinkPattern);
     let match;
     while ((match = linkPattern.exec(text))) {
-      const labelEnd = match.index + match[0].indexOf('](');
-      if (masked[match.index] !== '[' || masked[labelEnd] !== ']') {
-        // A hidden opening bracket can consume a later visible link's label.
+      const labelEnd = match.index + 1 + match[1].length;
+      const isImage =
+        text[match.index - 1] === '!' &&
+        !isEscapedMarkdownPunctuation(text, match.index - 1);
+      if (
+        masked[match.index] !== '[' ||
+        masked[labelEnd] !== ']' ||
+        isEscapedMarkdownPunctuation(text, match.index) ||
+        isImage
+      ) {
+        // An ignored opening bracket can consume a later visible link's label.
         linkPattern.lastIndex = match.index + 1;
         continue;
       }
 
       yield {
-        rawTarget: match[1],
+        rawTarget: match[2],
         lineNumber: getLineNumberForIndex(text, match.index, startLine),
       };
     }

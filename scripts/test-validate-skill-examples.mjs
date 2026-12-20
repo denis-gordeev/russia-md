@@ -311,6 +311,10 @@ async function main() {
         '`[unfinished` [Visible](sixth.md)\n',
         '[Visible](literal`backticks`.md)\n',
         '[unfinished <!-- ](comment-end.md) --> [Visible](seventh.md)\n',
+        String.raw`\[Example](literal.md) [Visible](eighth.md)` + '\n',
+        String.raw`\\[Visible](ninth.md) \![Visible](tenth.md) ![Image](image.md)` +
+          '\n',
+        String.raw`[Visible \](inside label)](eleventh.md)` + '\n',
       ].join(''),
     );
     const visibleLinkDiagnostics = [
@@ -322,6 +326,10 @@ async function main() {
       `${cachePathLabel}:11: broken local link "sixth.md"`,
       `${cachePathLabel}:12: broken local link "literal\`backticks\`.md"`,
       `${cachePathLabel}:13: broken local link "seventh.md"`,
+      `${cachePathLabel}:14: broken local link "eighth.md"`,
+      `${cachePathLabel}:15: broken local link "ninth.md"`,
+      `${cachePathLabel}:15: broken local link "tenth.md"`,
+      `${cachePathLabel}:16: broken local link "eleventh.md"`,
     ];
     assert.deepEqual(
       await validateMarkdownLinks(cacheFixturePath),
