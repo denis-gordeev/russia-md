@@ -12,6 +12,7 @@ on:
       - 'scripts/test-content-reference-validation.mjs'
       - 'scripts/test-render-markdown.mjs'
       - 'scripts/test-non-ascii-git-paths.mjs'
+      - 'scripts/verify-contributors.mjs'
       - 'src/utils/render-markdown.mjs'
       - 'src/pages/**'
       - '.nvmrc'
