@@ -346,6 +346,24 @@ async function main() {
       ),
       [visibleLinkDiagnostics[1]],
     );
+
+    await writeFile(
+      path.join(cacheFixtureRoot, 'guide (v2).md'),
+      '<a id="release(v2)"></a>\n',
+    );
+    await writeFile(
+      cacheFixturePath,
+      [
+        '# Fixture',
+        String.raw`[Guide](guide%20\(v2\).md#release\(v2\) "Release notes")`,
+        '[Guide, URL encoded](guide%20%28v2%29.md#release%28v2%29)',
+        String.raw`[Missing](missing\(v2\).md) [Next](next.md)`,
+      ].join('\n'),
+    );
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:4: broken local link ${JSON.stringify(String.raw`missing\(v2\).md`)}`,
+      `${cachePathLabel}:4: broken local link "next.md"`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }
@@ -1148,6 +1166,46 @@ async function main() {
     },
     expectedText:
       /No changed skill folders or tracked repository markdown docs detected/,
+  });
+
+  await runGitCase({
+    caseName: 'valid-minimal',
+    args: ['--base', 'HEAD^1'],
+    mutate: async (fixtureRoot) => {
+      const oldAsset = 'notes/todo (draft).txt';
+      await execFile('git', ['mv', 'notes/todo.txt', oldAsset], {
+        cwd: fixtureRoot,
+      });
+      await writeFile(
+        path.join(fixtureRoot, 'README.md'),
+        [
+          '# Fixture',
+          '',
+          String.raw`[Asset](notes/todo%20\(draft\).txt)`,
+          '',
+          '```markdown',
+          String.raw`[Asset example](notes/todo%20\(draft\).txt)`,
+          '```',
+          '',
+        ].join('\n'),
+      );
+      await execFile(
+        'git',
+        ['commit', '-am', 'Link the asset in prose and code'],
+        {
+          cwd: fixtureRoot,
+        },
+      );
+      await execFile('git', ['mv', oldAsset, 'notes/todo-final.txt'], {
+        cwd: fixtureRoot,
+      });
+      await execFile('git', ['commit', '-m', 'Move the linked asset'], {
+        cwd: fixtureRoot,
+      });
+    },
+    expectSuccess: false,
+    expectedText:
+      /^README\.md:3: broken local link "notes\/todo%20\\\\\(draft\\\\\)\.txt"\n?$/,
   });
 
   await runGitCase({

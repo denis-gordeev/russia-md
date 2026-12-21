@@ -17,7 +17,7 @@ const agentMetadataSchemaPath = path.join(
   'agent-metadata.schema.json',
 );
 const markdownLinkPattern =
-  /\[((?:\\[\s\S]|[^\]\\])+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  /\[((?:\\[\s\S]|[^\]\\])+)\]\(((?:\\[^\s]|\\(?=\s)|[^)\\\s])+)(?:\s+"[^"]*")?\)/g;
 const markdownDocumentCache = new Map();
 const fullSkillValidationTriggers = [
   '.github/workflows/deploy.yml',
@@ -408,6 +408,12 @@ function resolveRepoPath(fromFile, target) {
 function normalizeLinkTarget(rawTarget) {
   const [targetWithoutHash] = rawTarget.split('#', 1);
   return targetWithoutHash.replace(/\\/g, '/');
+}
+
+function unescapeLinkParentheses(target) {
+  return target.replace(/\\([\\()])/g, (escape, punctuation) =>
+    punctuation === '\\' ? escape : punctuation,
+  );
 }
 
 function decodeLinkPath(target) {
@@ -1050,7 +1056,8 @@ export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
       continue;
     }
 
-    const normalizedTarget = normalizeLinkTarget(rawTarget);
+    const target = unescapeLinkParentheses(rawTarget);
+    const normalizedTarget = normalizeLinkTarget(target);
     const decodedTarget = decodeLinkPath(normalizedTarget);
 
     if (decodedTarget === null) {
@@ -1079,7 +1086,7 @@ export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
       continue;
     }
 
-    const fragment = extractLinkFragment(rawTarget);
+    const fragment = extractLinkFragment(target);
     const shouldValidateFragment =
       fragment.length > 0 &&
       (rawTarget.startsWith('#') ||

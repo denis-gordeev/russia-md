@@ -166,10 +166,16 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Handle escaped opening and closing brackets and escaped image markers in local link validation
 - [ ] Compare HTML comments inside link labels with the site renderer before defining which destination to validate
 - [ ] Add fixtures for nested brackets and inline code containing Markdown punctuation inside link labels
-- [ ] Check whether escaped parentheses in local link destinations resolve to the rendered path
-- [ ] Add a committed-range fixture for a moved asset referenced from both prose and a template code block
+- [x] Resolve escaped parentheses in local link paths and fragments
+- [x] Add a committed-range fixture for a moved asset referenced from both prose and a fenced code example
+- [ ] Recognize balanced unescaped parentheses in bare local link destinations
+- [ ] Add fixtures for angle-bracket destinations containing literal spaces and parentheses
 
 ## Latest Round
+
+- Local-link validation resolves backslash-escaped parentheses in paths and fragments and preserves the original destination in errors. Fixtures cover percent-encoded equivalents, optional titles, and adjacent links.
+
+- Committed-range validation reports the prose link to a moved asset and skips the same destination in a fenced example. The fixture uses a clean Git checkout and checks the exact diagnostic line.
 
 - Local-link validation follows backslash escaping around link brackets and image markers. Regression fixtures cover literal link examples, real links after escaped backslashes or exclamation marks, and escaped closing brackets inside labels. Diagnostics preserve the physical source line.
 
