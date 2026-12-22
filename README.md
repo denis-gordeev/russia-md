@@ -168,10 +168,14 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [ ] Add fixtures for nested brackets and inline code containing Markdown punctuation inside link labels
 - [x] Resolve escaped parentheses in local link paths and fragments
 - [x] Add a committed-range fixture for a moved asset referenced from both prose and a fenced code example
-- [ ] Recognize balanced unescaped parentheses in bare local link destinations
-- [ ] Add fixtures for angle-bracket destinations containing literal spaces and parentheses
+- [x] Recognize balanced unescaped parentheses in bare local link destinations
+- [x] Resolve angle-bracket destinations containing literal spaces and parentheses, with regression fixtures
+- [ ] Cover single-quoted and parenthesized link titles alongside double-quoted titles
+- [ ] Add a committed-range fixture for a moved asset linked through an angle-bracket destination
 
 ## Latest Round
+
+- Local-link validation checks the full path and fragment when a bare destination contains balanced parentheses or an angle-bracket destination contains literal spaces and parentheses. Regression fixtures verify that malformed destinations leave adjacent links visible and that diagnostics preserve the destination and physical source line.
 
 - Local-link validation resolves backslash-escaped parentheses in paths and fragments and preserves the original destination in errors. Fixtures cover percent-encoded equivalents, optional titles, and adjacent links.
 

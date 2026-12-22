@@ -364,6 +364,40 @@ async function main() {
       `${cachePathLabel}:4: broken local link ${JSON.stringify(String.raw`missing\(v2\).md`)}`,
       `${cachePathLabel}:4: broken local link "next.md"`,
     ]);
+
+    await writeFile(
+      path.join(cacheFixtureRoot, 'guide(v2(draft)).md'),
+      '<a id="release(v2)"></a>\n',
+    );
+    await writeFile(
+      cacheFixturePath,
+      [
+        '# Fixture',
+        '[Nested](guide(v2(draft)).md#release(v2) "Release notes")',
+        String.raw`[Mixed](guide(v2\(draft\)).md#release\(v2\))`,
+        '[Angled](<guide (v2).md#release(v2)> "Release notes")',
+        '[Missing](missing(v2(draft)).md) [Next](next.md)',
+        '[Missing](<missing (v2.md>) [Next](second.md)',
+        '[Wrong anchor](<guide (v2).md#unavailable(v2)>)',
+        '[Unclosed](missing(v2.md) [Next](third.md)',
+        '[Invalid angle](<missing (v2).md) [Next](fourth.md)',
+        '[Split angle](<missing\n(v2).md>) [Next](fifth.md)',
+        '[Bare space](missing (v2).md) [Next](sixth.md)',
+        '[Invalid title](missing(v2).md "unclosed) [Next](seventh.md)',
+      ].join('\n'),
+    );
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:5: broken local link "missing(v2(draft)).md"`,
+      `${cachePathLabel}:5: broken local link "next.md"`,
+      `${cachePathLabel}:6: broken local link "missing (v2.md"`,
+      `${cachePathLabel}:6: broken local link "second.md"`,
+      `${cachePathLabel}:7: broken local anchor "guide (v2).md#unavailable(v2)" (missing #unavailable(v2))`,
+      `${cachePathLabel}:8: broken local link "third.md"`,
+      `${cachePathLabel}:9: broken local link "fourth.md"`,
+      `${cachePathLabel}:11: broken local link "fifth.md"`,
+      `${cachePathLabel}:12: broken local link "sixth.md"`,
+      `${cachePathLabel}:13: broken local link "seventh.md"`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }

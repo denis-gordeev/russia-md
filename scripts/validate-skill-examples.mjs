@@ -16,8 +16,9 @@ const agentMetadataSchemaPath = path.join(
   'schemas',
   'agent-metadata.schema.json',
 );
-const markdownLinkPattern =
-  /\[((?:\\[\s\S]|[^\]\\])+)\]\(((?:\\[^\s]|\\(?=\s)|[^)\\\s])+)(?:\s+"[^"]*")?\)/g;
+const markdownLinkStartPattern = /\[((?:\\[\s\S]|[^\]\\])+)\]\(/g;
+const angleBracketDestinationPattern = /^<((?:\\[^\n]|[^<>\\\n])*)>/;
+const markdownLinkEndPattern = /^(?:\s+"[^"]*")?\s*\)/;
 const markdownDocumentCache = new Map();
 const fullSkillValidationTriggers = [
   '.github/workflows/deploy.yml',
@@ -1009,12 +1010,61 @@ function isEscapedMarkdownPunctuation(text, index) {
   return backslashCount % 2 === 1;
 }
 
+function getBareMarkdownDestinationEnd(text, start) {
+  let depth = 0;
+  for (let index = start; index < text.length; index += 1) {
+    const character = text[index];
+    if (/\s/.test(character)) {
+      return depth === 0 ? index : -1;
+    }
+
+    if (
+      character === '\\' &&
+      index + 1 < text.length &&
+      !/\s/.test(text[index + 1])
+    ) {
+      index += 1;
+    } else if (character === '(') {
+      depth += 1;
+    } else if (character === ')') {
+      if (depth === 0) {
+        return index;
+      }
+      depth -= 1;
+    }
+  }
+  return -1;
+}
+
+function getMarkdownLinkDestination(text, start) {
+  let rawTarget;
+  let destinationEnd;
+
+  if (text[start] === '<') {
+    const match = angleBracketDestinationPattern.exec(text.slice(start));
+    if (!match) {
+      return null;
+    }
+    rawTarget = match[1];
+    destinationEnd = start + match[0].length;
+  } else {
+    destinationEnd = getBareMarkdownDestinationEnd(text, start);
+    if (destinationEnd === -1) {
+      return null;
+    }
+    rawTarget = text.slice(start, destinationEnd);
+  }
+
+  const ending = markdownLinkEndPattern.exec(text.slice(destinationEnd));
+  return ending ? { rawTarget, end: destinationEnd + ending[0].length } : null;
+}
+
 function* getMarkdownLinkTargets(content, bodyStartLine) {
   for (const { text, masked, startLine } of getUnfencedMarkdownBlocks(
     content,
     bodyStartLine,
   )) {
-    const linkPattern = new RegExp(markdownLinkPattern);
+    const linkPattern = new RegExp(markdownLinkStartPattern);
     let match;
     while ((match = linkPattern.exec(text))) {
       const labelEnd = match.index + 1 + match[1].length;
@@ -1032,8 +1082,17 @@ function* getMarkdownLinkTargets(content, bodyStartLine) {
         continue;
       }
 
+      const destination = getMarkdownLinkDestination(
+        text,
+        linkPattern.lastIndex,
+      );
+      if (!destination) {
+        continue;
+      }
+
+      linkPattern.lastIndex = destination.end;
       yield {
-        rawTarget: match[2],
+        rawTarget: destination.rawTarget,
         lineNumber: getLineNumberForIndex(text, match.index, startLine),
       };
     }
