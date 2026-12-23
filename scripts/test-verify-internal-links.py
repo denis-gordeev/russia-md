@@ -59,6 +59,19 @@ class RenderedAnchorTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("index.html: /missing#section", result.stderr)
 
+    def test_broken_article_source_path_explains_published_url(self):
+        result = self.check_html('''
+            <a href="/russia-knowledge/Art/example.md?view=1#section">Article source</a>
+            <a href="/docs/example.md">Other Markdown file</a>
+        ''')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(
+            "/russia-knowledge/Art/example.md?view=1#section "
+            "(repository Markdown path; use the published article URL)",
+            result.stderr,
+        )
+        self.assertIn("index.html: /docs/example.md\n", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

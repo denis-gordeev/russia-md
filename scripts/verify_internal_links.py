@@ -109,7 +109,11 @@ def main():
     if broken:
         print(f"Broken internal links found: {len(broken)} of {checked}", file=sys.stderr)
         for page, href in broken:
-            print(f"- {page}: {href}", file=sys.stderr)
+            path = unquote(href.split("#", 1)[0].split("?", 1)[0])
+            hint = ""
+            if path.startswith("/russia-knowledge/") and path.endswith(".md"):
+                hint = " (repository Markdown path; use the published article URL)"
+            print(f"- {page}: {href}{hint}", file=sys.stderr)
         sys.exit(1)
 
     print(f"Verified {checked} internal links across {len(html_files)} HTML files.")

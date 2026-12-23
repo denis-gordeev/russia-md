@@ -41,3 +41,29 @@ test('preserves links, link formatting, escaped attributes and fenced code', () 
   assert.match(html, /title="A &#x22;quoted&#x22; title"/);
   assert.match(html, /<code class="language-html">&#x3C;script/);
 });
+
+test('wraps rendered Markdown and HTML tables in focusable scroll containers', () => {
+  const html = renderMarkdown(`
+| Region | Capital |
+| --- | --- |
+| Karelia | [Petrozavodsk](/geography) |
+
+<table onclick=""><tr><td>HTML cell</td></tr></table>
+
+\`\`\`html
+<table><tr><td>Code sample</td></tr></table>
+\`\`\`
+`);
+
+  assert.equal(
+    [...html.matchAll(/<div class="table-scroll" tabindex="0"><table>/g)]
+      .length,
+    2,
+  );
+  assert.equal([...html.matchAll(/<\/table><\/div>/g)].length, 2);
+  assert.match(html, /<th>Region<\/th>/);
+  assert.match(html, /<td><a href="\/geography">Petrozavodsk<\/a><\/td>/);
+  assert.match(html, /<td>HTML cell<\/td>/);
+  assert.match(html, /<code class="language-html">&#x3C;table>/);
+  assert.doesNotMatch(html, /onclick=/);
+});

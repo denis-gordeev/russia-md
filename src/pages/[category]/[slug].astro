@@ -1196,11 +1196,13 @@ const processedContent = renderMarkdown(resolvedContent);
   }
 
   /* 表格 */
+  .content :global(.table-scroll) {
+    margin: 2.5rem 0;
+  }
   .content :global(table) {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    margin: 2.5rem 0;
     font-size: 0.92rem;
     line-height: 1.7;
     border: 1.5px solid #c5ccd6;
