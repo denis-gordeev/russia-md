@@ -170,10 +170,14 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Add a committed-range fixture for a moved asset referenced from both prose and a fenced code example
 - [x] Recognize balanced unescaped parentheses in bare local link destinations
 - [x] Resolve angle-bracket destinations containing literal spaces and parentheses, with regression fixtures
-- [ ] Cover single-quoted and parenthesized link titles alongside double-quoted titles
-- [ ] Add a committed-range fixture for a moved asset linked through an angle-bracket destination
+- [x] Validate links with single-quoted, double-quoted, and parenthesized titles, including escaped delimiters
+- [x] Add a committed-range fixture for a moved asset linked through an angle-bracket destination
+- [ ] Compare link parsing with the site renderer when whitespace precedes an inline destination
+- [ ] Add rename fixtures for broken reference-style links once the validator can resolve their definitions
 
 ## Latest Round
+
+- Local-link validation checks destinations with all three Markdown title delimiters and preserves diagnostics for adjacent links when a title is malformed. The committed-range fixture verifies that moving an asset reports its angle-bracket link in prose while skipping the same link in a fenced example.
 
 - Local-link validation checks the full path and fragment when a bare destination contains balanced parentheses or an angle-bracket destination contains literal spaces and parentheses. Regression fixtures verify that malformed destinations leave adjacent links visible and that diagnostics preserve the destination and physical source line.
 

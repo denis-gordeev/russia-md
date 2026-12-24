@@ -18,7 +18,8 @@ const agentMetadataSchemaPath = path.join(
 );
 const markdownLinkStartPattern = /\[((?:\\[\s\S]|[^\]\\])+)\]\(/g;
 const angleBracketDestinationPattern = /^<((?:\\[^\n]|[^<>\\\n])*)>/;
-const markdownLinkEndPattern = /^(?:\s+"[^"]*")?\s*\)/;
+const markdownLinkEndPattern =
+  /^(?:\s+(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^)\\])*\)))?\s*\)/;
 const markdownDocumentCache = new Map();
 const fullSkillValidationTriggers = [
   '.github/workflows/deploy.yml',
@@ -1056,7 +1057,10 @@ function getMarkdownLinkDestination(text, start) {
   }
 
   const ending = markdownLinkEndPattern.exec(text.slice(destinationEnd));
-  return ending ? { rawTarget, end: destinationEnd + ending[0].length } : null;
+  if (!ending || /\n[ \t]*\n/.test(ending[0])) {
+    return null;
+  }
+  return { rawTarget, end: destinationEnd + ending[0].length };
 }
 
 function* getMarkdownLinkTargets(content, bodyStartLine) {

@@ -398,6 +398,34 @@ async function main() {
       `${cachePathLabel}:12: broken local link "sixth.md"`,
       `${cachePathLabel}:13: broken local link "seventh.md"`,
     ]);
+
+    await writeFile(
+      cacheFixturePath,
+      [
+        '# Fixture',
+        "[Valid](<guide (v2).md#release(v2)> 'Release notes')",
+        String.raw`[Missing](missing.md 'It\'s a title') [Next](next.md)`,
+        String.raw`[Missing](<missing (v2).md> (Release \(draft\)))`,
+        String.raw`[Missing](double.md "An \"example\"")`,
+        "[Invalid](unclosed.md 'An unclosed title) [Next](visible.md)",
+        '[Invalid](unclosed.md (An unclosed title) [Next](after.md)',
+        "[Missing](multiline.md 'A",
+        "title')",
+        "[Invalid](blank-line.md 'A",
+        '',
+        "title') [Next](last.md)",
+      ].join('\n'),
+    );
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:3: broken local link "missing.md"`,
+      `${cachePathLabel}:3: broken local link "next.md"`,
+      `${cachePathLabel}:4: broken local link "missing (v2).md"`,
+      `${cachePathLabel}:5: broken local link "double.md"`,
+      `${cachePathLabel}:6: broken local link "visible.md"`,
+      `${cachePathLabel}:7: broken local link "after.md"`,
+      `${cachePathLabel}:8: broken local link "multiline.md"`,
+      `${cachePathLabel}:12: broken local link "last.md"`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }
@@ -1218,8 +1246,10 @@ async function main() {
           String.raw`[Asset](notes/todo%20\(draft\).txt)`,
           '',
           '```markdown',
-          String.raw`[Asset example](notes/todo%20\(draft\).txt)`,
+          "[Asset example](<notes/todo (draft).txt> 'Draft')",
           '```',
+          '',
+          "[Asset](<notes/todo (draft).txt> 'Draft')",
           '',
         ].join('\n'),
       );
@@ -1236,10 +1266,14 @@ async function main() {
       await execFile('git', ['commit', '-m', 'Move the linked asset'], {
         cwd: fixtureRoot,
       });
+      const { stdout } = await execFile('git', ['status', '--porcelain'], {
+        cwd: fixtureRoot,
+      });
+      assert.equal(stdout, '');
     },
     expectSuccess: false,
     expectedText:
-      /^README\.md:3: broken local link "notes\/todo%20\\\\\(draft\\\\\)\.txt"\n?$/,
+      /^README\.md:3: broken local link "notes\/todo%20\\\\\(draft\\\\\)\.txt"\nREADME\.md:9: broken local link "notes\/todo \(draft\)\.txt"\n?$/,
   });
 
   await runGitCase({
