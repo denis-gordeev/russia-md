@@ -172,10 +172,15 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Resolve angle-bracket destinations containing literal spaces and parentheses, with regression fixtures
 - [x] Validate links with single-quoted, double-quoted, and parenthesized titles, including escaped delimiters
 - [x] Add a committed-range fixture for a moved asset linked through an angle-bracket destination
-- [ ] Compare link parsing with the site renderer when whitespace precedes an inline destination
+- [x] Match the site renderer when whitespace precedes an inline destination and preserve the opening line in diagnostics
 - [ ] Add rename fixtures for broken reference-style links once the validator can resolve their definitions
+- [x] Cover moved assets whose Markdown link destinations begin on a continuation line in committed-range validation
+- [ ] Compare how the site renderer and validator resolve HTML character references in inline destinations
+- [ ] Compare how the site renderer and validator handle empty link labels with local destinations
 
 ## Latest Round
+
+- Local-link validation checks destinations preceded by spaces, tabs, or a single line break and reports failures on the line where the link opens. Regression tests compare the validator with the site renderer for bare and angle-bracket destinations, blank-line separation, and empty destinations. A committed-range fixture verifies that moving an asset also surfaces a broken link whose destination starts on the next line.
 
 - Local-link validation checks destinations with all three Markdown title delimiters and preserves diagnostics for adjacent links when a title is malformed. The committed-range fixture verifies that moving an asset reports its angle-bracket link in prose while skipping the same link in a fenced example.
 

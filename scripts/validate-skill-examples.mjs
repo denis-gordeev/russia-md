@@ -1037,7 +1037,13 @@ function getBareMarkdownDestinationEnd(text, start) {
   return -1;
 }
 
-function getMarkdownLinkDestination(text, start) {
+function getMarkdownLinkDestination(text, openingEnd) {
+  const leadingWhitespace = /^\s*/.exec(text.slice(openingEnd))[0];
+  if (/\n[ \t]*\n/.test(leadingWhitespace)) {
+    return null;
+  }
+
+  const start = openingEnd + leadingWhitespace.length;
   let rawTarget;
   let destinationEnd;
 

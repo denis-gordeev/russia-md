@@ -9,6 +9,7 @@ import {
   getNearestAnchorSuggestions,
   validateMarkdownLinks,
 } from './validate-skill-examples.mjs';
+import { renderMarkdown } from '../src/utils/render-markdown.mjs';
 
 const execFile = promisify(execFileCallback);
 const repoRoot = process.cwd();
@@ -425,6 +426,36 @@ async function main() {
       `${cachePathLabel}:7: broken local link "after.md"`,
       `${cachePathLabel}:8: broken local link "multiline.md"`,
       `${cachePathLabel}:12: broken local link "last.md"`,
+    ]);
+
+    const markdownWithLeadingWhitespace = [
+      "[Valid](  <guide (v2).md#release(v2)> 'Release notes')",
+      '[Missing]( space.md) [Missing](\ttab.md "Title")',
+      '[Missing](\n  <missing draft.md>) [Missing](next.md)',
+      '[Invalid](\n \nblank-line.md) [Missing](after.md)',
+      '[Empty]( ) [Empty]( <>)',
+    ].join('\n');
+    const renderedLinks = Array.from(
+      renderMarkdown(markdownWithLeadingWhitespace).matchAll(/href="([^"]*)"/g),
+      ([, href]) => href,
+    );
+    assert.deepEqual(renderedLinks, [
+      'guide%20(v2).md#release(v2)',
+      'space.md',
+      'tab.md',
+      'missing%20draft.md',
+      'next.md',
+      'after.md',
+      '',
+      '',
+    ]);
+    await writeFile(cacheFixturePath, markdownWithLeadingWhitespace);
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:2: broken local link "space.md"`,
+      `${cachePathLabel}:2: broken local link "tab.md"`,
+      `${cachePathLabel}:3: broken local link "missing draft.md"`,
+      `${cachePathLabel}:4: broken local link "next.md"`,
+      `${cachePathLabel}:7: broken local link "after.md"`,
     ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
@@ -1251,6 +1282,9 @@ async function main() {
           '',
           "[Asset](<notes/todo (draft).txt> 'Draft')",
           '',
+          '[Asset on a continuation line](',
+          "  <notes/todo (draft).txt> 'Draft')",
+          '',
         ].join('\n'),
       );
       await execFile(
@@ -1273,7 +1307,7 @@ async function main() {
     },
     expectSuccess: false,
     expectedText:
-      /^README\.md:3: broken local link "notes\/todo%20\\\\\(draft\\\\\)\.txt"\nREADME\.md:9: broken local link "notes\/todo \(draft\)\.txt"\n?$/,
+      /^README\.md:3: broken local link "notes\/todo%20\\\\\(draft\\\\\)\.txt"\nREADME\.md:9: broken local link "notes\/todo \(draft\)\.txt"\nREADME\.md:11: broken local link "notes\/todo \(draft\)\.txt"\n?$/,
   });
 
   await runGitCase({
