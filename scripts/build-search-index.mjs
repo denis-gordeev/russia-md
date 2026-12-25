@@ -47,7 +47,7 @@ const searchIndex = [
 
 const outputPath = path.resolve(process.cwd(), 'public/api/search-index.json');
 await mkdir(path.dirname(outputPath), { recursive: true });
-await writeFile(outputPath, `${JSON.stringify(searchIndex, null, 2)}\n`);
+await writeFile(outputPath, `${JSON.stringify(searchIndex)}\n`);
 
 console.log(
   `build-search-index: wrote ${searchIndex.length} item(s) to public/api/search-index.json`,
