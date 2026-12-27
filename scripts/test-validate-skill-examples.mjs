@@ -495,6 +495,28 @@ async function main() {
       `${cachePathLabel}:5: broken local link "other&#32;draft.md"`,
       `${cachePathLabel}:6: broken local link "missing.md"`,
     ]);
+
+    await writeFile(path.join(cacheFixtureRoot, 'guide?.md'), '# Release\n');
+    const markdownWithQueries = [
+      '# Contents',
+      '[Encoded filename](guide%3F.md?mode=print#release)',
+      '[Same document](?mode=print#contents)',
+      '[Query only](?mode=%ZZ)',
+      '[Entity delimiter](guide%3F.md&quest;mode=%ZZ#release)',
+      '[Question in fragment](guide%3F.md?mode=print#release?draft)',
+      '[Missing anchor](?mode=print#absent)',
+      '[Missing file](missing.md?mode=print#release)',
+      '[Invalid path](bad%ZZ.md?mode=print)',
+      '[Invalid fragment](guide%3F.md?mode=print#bad%ZZ)',
+    ].join('\n');
+    await writeFile(cacheFixturePath, markdownWithQueries);
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:6: broken local anchor "guide%3F.md?mode=print#release?draft" (missing #release?draft; nearest anchor: #release)`,
+      `${cachePathLabel}:7: broken local anchor "?mode=print#absent" (missing #absent)`,
+      `${cachePathLabel}:8: broken local link "missing.md?mode=print#release"`,
+      `${cachePathLabel}:9: malformed percent-encoding in local path "bad%ZZ.md?mode=print" (path "bad%ZZ.md")`,
+      `${cachePathLabel}:10: malformed percent-encoding in local anchor "guide%3F.md?mode=print#bad%ZZ" (fragment #bad%ZZ)`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }
@@ -1323,6 +1345,7 @@ async function main() {
           '[Asset on a continuation line](',
           "  <notes/todo (draft).txt> 'Draft')",
           '[](<notes/todo&#32;(draft).txt>)',
+          '[Asset with query](notes/todo%20(draft).txt?download=1)',
           '',
         ].join('\n'),
       );
@@ -1346,7 +1369,7 @@ async function main() {
     },
     expectSuccess: false,
     expectedText:
-      /^README\.md:3: broken local link "notes\/todo%20\\\\\(draft\\\\\)\.txt"\nREADME\.md:9: broken local link "notes\/todo \(draft\)\.txt"\nREADME\.md:11: broken local link "notes\/todo \(draft\)\.txt"\nREADME\.md:13: broken local link "notes\/todo&#32;\(draft\)\.txt"\n?$/,
+      /^README\.md:3: broken local link "notes\/todo%20\\\\\(draft\\\\\)\.txt"\nREADME\.md:9: broken local link "notes\/todo \(draft\)\.txt"\nREADME\.md:11: broken local link "notes\/todo \(draft\)\.txt"\nREADME\.md:13: broken local link "notes\/todo&#32;\(draft\)\.txt"\nREADME\.md:14: broken local link "notes\/todo%20\(draft\)\.txt\?download=1"\n?$/,
   });
 
   await runGitCase({

@@ -408,8 +408,8 @@ function resolveRepoPath(fromFile, target) {
 }
 
 function normalizeLinkTarget(rawTarget) {
-  const [targetWithoutHash] = rawTarget.split('#', 1);
-  return targetWithoutHash.replace(/\\/g, '/');
+  const [pathname] = rawTarget.split(/[?#]/, 1);
+  return pathname.replace(/\\/g, '/');
 }
 
 function unescapeLinkDestination(target) {
@@ -1158,8 +1158,7 @@ export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
     const fragment = extractLinkFragment(target);
     const shouldValidateFragment =
       fragment.length > 0 &&
-      (target.startsWith('#') ||
-        path.extname(resolvedTarget).toLowerCase() === '.md');
+      (!decodedTarget || path.extname(resolvedTarget).toLowerCase() === '.md');
 
     if (!shouldValidateFragment) {
       continue;
