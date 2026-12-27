@@ -175,10 +175,14 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Match the site renderer when whitespace precedes an inline destination and preserve the opening line in diagnostics
 - [ ] Add rename fixtures for broken reference-style links once the validator can resolve their definitions
 - [x] Cover moved assets whose Markdown link destinations begin on a continuation line in committed-range validation
-- [ ] Compare how the site renderer and validator resolve HTML character references in inline destinations
-- [ ] Compare how the site renderer and validator handle empty link labels with local destinations
+- [x] Decode HTML character references in inline link destinations before resolving local paths and fragments
+- [x] Validate inline links with empty labels and nonempty destinations
+- [ ] Resolve local link paths separately from query strings and cover percent-encoded question marks in filenames
+- [ ] Add renderer comparison fixtures for local images with empty alternative text before adding image checks to the skill validator
 
 ## Latest Round
+
+- Local-link validation checks links with empty labels and decodes HTML character references in destinations before resolving paths and anchors. Diagnostics keep the original destination and source line. Regression tests compare the validator with the site renderer and cover a link with an empty label and an encoded space after an asset rename.
 
 - Local-link validation checks destinations preceded by spaces, tabs, or a single line break and reports failures on the line where the link opens. Regression tests compare the validator with the site renderer for bare and angle-bracket destinations, blank-line separation, and empty destinations. A committed-range fixture verifies that moving an asset also surfaces a broken link whose destination starts on the next line.
 

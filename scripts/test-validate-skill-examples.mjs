@@ -457,6 +457,44 @@ async function main() {
       `${cachePathLabel}:4: broken local link "next.md"`,
       `${cachePathLabel}:7: broken local link "after.md"`,
     ]);
+
+    await writeFile(path.join(cacheFixtureRoot, 'a&b.md'), '# Present\n');
+    await writeFile(path.join(cacheFixtureRoot, 'a&amp;b.md'), '# Present\n');
+    const markdownWithEmptyLabelsAndEntities = [
+      '# Present',
+      '[](a&amp;b.md&#35;present) [Named](&num;present)',
+      String.raw`[Escaped](a\&amp;b.md) [Decoded once](a&amp;amp;b.md)`,
+      '[External](https&colon;//example.org)',
+      '[](a&#x26;b.md&num;absent) [Missing](<other&#32;draft.md>)',
+      '[](missing.md) ![](ignored-image.md) `[](ignored-code.md)`',
+      '[]() [Empty]( <>)',
+    ].join('\n');
+    assert.deepEqual(
+      Array.from(
+        renderMarkdown(markdownWithEmptyLabelsAndEntities).matchAll(
+          /href="([^"]*)"/g,
+        ),
+        ([, href]) => href,
+      ),
+      [
+        'a&#x26;b.md#present',
+        '#present',
+        'a&#x26;b.md',
+        'a&#x26;amp;b.md',
+        'https://example.org',
+        'a&#x26;b.md#absent',
+        'other draft.md',
+        'missing.md',
+        '',
+        '',
+      ],
+    );
+    await writeFile(cacheFixturePath, markdownWithEmptyLabelsAndEntities);
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:5: broken local anchor "a&#x26;b.md&num;absent" (missing #absent; nearest anchor: #present)`,
+      `${cachePathLabel}:5: broken local link "other&#32;draft.md"`,
+      `${cachePathLabel}:6: broken local link "missing.md"`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }
@@ -1284,6 +1322,7 @@ async function main() {
           '',
           '[Asset on a continuation line](',
           "  <notes/todo (draft).txt> 'Draft')",
+          '[](<notes/todo&#32;(draft).txt>)',
           '',
         ].join('\n'),
       );
@@ -1307,7 +1346,7 @@ async function main() {
     },
     expectSuccess: false,
     expectedText:
-      /^README\.md:3: broken local link "notes\/todo%20\\\\\(draft\\\\\)\.txt"\nREADME\.md:9: broken local link "notes\/todo \(draft\)\.txt"\nREADME\.md:11: broken local link "notes\/todo \(draft\)\.txt"\n?$/,
+      /^README\.md:3: broken local link "notes\/todo%20\\\\\(draft\\\\\)\.txt"\nREADME\.md:9: broken local link "notes\/todo \(draft\)\.txt"\nREADME\.md:11: broken local link "notes\/todo \(draft\)\.txt"\nREADME\.md:13: broken local link "notes\/todo&#32;\(draft\)\.txt"\n?$/,
   });
 
   await runGitCase({

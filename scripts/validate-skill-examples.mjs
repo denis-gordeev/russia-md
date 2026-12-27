@@ -16,7 +16,7 @@ const agentMetadataSchemaPath = path.join(
   'schemas',
   'agent-metadata.schema.json',
 );
-const markdownLinkStartPattern = /\[((?:\\[\s\S]|[^\]\\])+)\]\(/g;
+const markdownLinkStartPattern = /\[((?:\\[\s\S]|[^\]\\])*)\]\(/g;
 const angleBracketDestinationPattern = /^<((?:\\[^\n]|[^<>\\\n])*)>/;
 const markdownLinkEndPattern =
   /^(?:\s+(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^)\\])*\)))?\s*\)/;
@@ -412,8 +412,8 @@ function normalizeLinkTarget(rawTarget) {
   return targetWithoutHash.replace(/\\/g, '/');
 }
 
-function unescapeLinkParentheses(target) {
-  return target.replace(/\\([\\()])/g, (escape, punctuation) =>
+function unescapeLinkDestination(target) {
+  return target.replace(/\\([\\()&])/g, (escape, punctuation) =>
     punctuation === '\\' ? escape : punctuation,
   );
 }
@@ -1121,11 +1121,11 @@ export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
     content,
     bodyStartLine,
   )) {
-    if (!rawTarget || shouldSkipLink(rawTarget)) {
+    const target = decodeHTMLAttribute(unescapeLinkDestination(rawTarget));
+    if (!target || shouldSkipLink(target)) {
       continue;
     }
 
-    const target = unescapeLinkParentheses(rawTarget);
     const normalizedTarget = normalizeLinkTarget(target);
     const decodedTarget = decodeLinkPath(normalizedTarget);
 
@@ -1158,7 +1158,7 @@ export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
     const fragment = extractLinkFragment(target);
     const shouldValidateFragment =
       fragment.length > 0 &&
-      (rawTarget.startsWith('#') ||
+      (target.startsWith('#') ||
         path.extname(resolvedTarget).toLowerCase() === '.md');
 
     if (!shouldValidateFragment) {
