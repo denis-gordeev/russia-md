@@ -4,13 +4,15 @@ import html.parser
 import multiprocessing as mp
 import os
 import random
+import re
 import sys
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote, urljoin, urlsplit
 
 
 DIST_DIR = Path(sys.argv[1])
 SAMPLE_SIZE = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+EXTERNAL_HREF = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//)", re.IGNORECASE)
 
 
 class LinkExtractor(html.parser.HTMLParser):
@@ -27,38 +29,35 @@ class LinkExtractor(html.parser.HTMLParser):
             self.anchors.add(attrs["name"])
         if tag != "a":
             return
-        href = attrs.get("href", "") or ""
-        if href.startswith(("/", "#")):
+        href = (attrs.get("href") or "").strip()
+        if href and not EXTERNAL_HREF.match(href):
             self.links.append(href)
 
 
-def href_exists(href_cache, href):
-    cached = href_cache.get(href)
+def path_exists(path_cache, path):
+    cached = path_cache.get(path)
     if cached is not None:
         return cached
 
-    clean = href.split("#", 1)[0].split("?", 1)[0]
-    if clean in {"", "/"}:
-      exists = (DIST_DIR / "index.html").is_file()
-      href_cache[href] = exists
-      return exists
-
-    decoded = unquote(clean).lstrip("/")
+    decoded = unquote(path).lstrip("/")
     exact = DIST_DIR / decoded
     as_html = DIST_DIR / f"{decoded}.html"
-    as_index = DIST_DIR / decoded / "index.html"
+    as_index = exact / "index.html"
 
     exists = exact.is_file() or as_html.is_file() or as_index.is_file()
-    href_cache[href] = exists
+    path_cache[path] = exists
     return exists
 
 
 def scan_chunk(files):
     broken = []
     checked = 0
-    href_cache = {}
+    path_cache = {}
 
     for html_file in files:
+        page = html_file.relative_to(DIST_DIR).as_posix()
+        page_path = page.removesuffix("index.html") if html_file.name == "index.html" else page
+        page_url = "/" + quote(page_path)
         parser = LinkExtractor()
         parser.feed(html_file.read_text(encoding="utf-8"))
         seen = set()
@@ -73,9 +72,10 @@ def scan_chunk(files):
                 fragment = unquote(href[1:])
                 exists = not fragment or fragment in parser.anchors
             else:
-                exists = href_exists(href_cache, href)
+                target_path = urlsplit(urljoin(page_url, href)).path
+                exists = path_exists(path_cache, target_path)
             if not exists:
-                broken.append((html_file.relative_to(DIST_DIR).as_posix(), href))
+                broken.append((page, href))
 
     return checked, broken
 

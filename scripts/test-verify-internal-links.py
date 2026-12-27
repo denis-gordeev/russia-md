@@ -1,4 +1,4 @@
-"""Regression coverage for rendered same-page anchors (upstream #1928)."""
+"""Regression coverage for links in rendered pages."""
 
 import subprocess
 import sys
@@ -11,9 +11,15 @@ CHECKER = Path(__file__).with_name("verify_internal_links.py")
 
 
 class RenderedAnchorTests(unittest.TestCase):
-    def check_html(self, html):
+    def check_html(self, html, *, page="index.html", targets=()):
         with tempfile.TemporaryDirectory() as directory:
-            Path(directory, "index.html").write_text(html, encoding="utf-8")
+            for target in targets:
+                path = Path(directory, target)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            source = Path(directory, page)
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text(html, encoding="utf-8")
             return subprocess.run(
                 [sys.executable, str(CHECKER), directory],
                 capture_output=True,
@@ -58,6 +64,27 @@ class RenderedAnchorTests(unittest.TestCase):
         result = self.check_html('<a href="/missing#section">Missing page</a>')
         self.assertEqual(result.returncode, 1)
         self.assertIn("index.html: /missing#section", result.stderr)
+
+    def test_relative_links_resolve_from_the_page_url(self):
+        result = self.check_html('''
+            <a href="..">Category</a>
+            <a href="../%D1%82%D0%B5%D1%81%D1%82/?view=1#heading">Sibling</a>
+            <a href="./details">Child</a>
+            <a href="?view=1">Current page</a>
+            <a href="//example.test/page">External</a>
+            <a href="mailto:info@example.test">Email</a>
+        ''', page="art/example/index.html", targets=(
+            "art/index.html", "art/тест/index.html", "art/example/details/index.html",
+        ))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Verified 4 internal links", result.stdout)
+
+    def test_broken_relative_article_link_reports_original_destination(self):
+        result = self.check_html('''
+            <a href="missing.md">Unpublished Markdown file</a>
+        ''', page="art/example/index.html", targets=("missing.md",))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("art/example/index.html: missing.md", result.stderr)
 
     def test_broken_article_source_path_explains_published_url(self):
         result = self.check_html('''
