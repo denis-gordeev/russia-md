@@ -1,6 +1,6 @@
 import { execFile as execFileCallback } from 'child_process';
 import assert from 'assert/strict';
-import { mkdtemp, cp, readFile, rm, writeFile } from 'fs/promises';
+import { mkdtemp, mkdir, cp, readFile, rm, writeFile } from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { promisify } from 'util';
@@ -516,6 +516,40 @@ async function main() {
       `${cachePathLabel}:8: broken local link "missing.md?mode=print#release"`,
       `${cachePathLabel}:9: malformed percent-encoding in local path "bad%ZZ.md?mode=print" (path "bad%ZZ.md")`,
       `${cachePathLabel}:10: malformed percent-encoding in local anchor "guide%3F.md?mode=print#bad%ZZ" (fragment #bad%ZZ)`,
+    ]);
+
+    await mkdir(path.join(cacheFixtureRoot, 'notes'));
+    await mkdir(path.join(cacheFixtureRoot, 'bundle.md'));
+    const markdownWithDirectoriesAndWebUrls = [
+      '[Root file](/README.md?view=1#development)',
+      '[Root missing](/missing-root-file.md?view=1)',
+      '[CDN](//cdn.example.org/guide.md?view=1#guide)',
+      '[Encoded CDN](&#47;&#47;cdn.example.org/guide.md)',
+      '[Directory](./notes/?view=1#guide)',
+      '[Dotted directory](./bundle.md/?view=1#guide)',
+      '[Missing directory](./missing/?view=1#guide)',
+      '[File with trailing slash](guide%3F.md/?view=1#release)',
+    ].join('\n');
+    const renderedDirectoryLinks = renderMarkdown(
+      markdownWithDirectoriesAndWebUrls,
+    );
+    assert.match(
+      renderedDirectoryLinks,
+      /href="\/README\.md\?view=1#development">/,
+    );
+    assert.match(
+      renderedDirectoryLinks,
+      /href="\/\/cdn\.example\.org\/guide\.md\?view=1#guide" [^>]*target="_blank"/,
+    );
+    assert.match(
+      renderedDirectoryLinks,
+      /href="\.\/bundle\.md\/\?view=1#guide">/,
+    );
+    await writeFile(cacheFixturePath, markdownWithDirectoriesAndWebUrls);
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:2: broken local link "/missing-root-file.md?view=1"`,
+      `${cachePathLabel}:7: broken local link "./missing/?view=1#guide"`,
+      `${cachePathLabel}:8: broken local link "guide%3F.md/?view=1#release"`,
     ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });

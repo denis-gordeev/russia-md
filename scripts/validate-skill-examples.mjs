@@ -381,17 +381,21 @@ async function ensureExists(filePath) {
   }
 }
 
-async function pathExists(filePath) {
+async function getPathStats(filePath) {
   try {
-    await stat(filePath);
-    return true;
+    return await stat(filePath);
   } catch {
-    return false;
+    return null;
   }
+}
+
+async function pathExists(filePath) {
+  return (await getPathStats(filePath)) !== null;
 }
 
 function shouldSkipLink(target) {
   return (
+    target.startsWith('//') ||
     target.startsWith('http://') ||
     target.startsWith('https://') ||
     target.startsWith('mailto:') ||
@@ -1148,7 +1152,11 @@ export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
       continue;
     }
 
-    if (!(await pathExists(resolvedTarget))) {
+    const targetStats = await getPathStats(resolvedTarget);
+    if (
+      !targetStats ||
+      (decodedTarget.endsWith('/') && !targetStats.isDirectory())
+    ) {
       errors.push(
         `${path.relative(root, markdownPath)}:${lineNumber}: broken local link ${JSON.stringify(rawTarget)}`,
       );
@@ -1158,6 +1166,7 @@ export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
     const fragment = extractLinkFragment(target);
     const shouldValidateFragment =
       fragment.length > 0 &&
+      targetStats.isFile() &&
       (!decodedTarget || path.extname(resolvedTarget).toLowerCase() === '.md');
 
     if (!shouldValidateFragment) {

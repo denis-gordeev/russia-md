@@ -179,10 +179,14 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Validate inline links with empty labels and nonempty destinations
 - [x] Resolve local link paths separately from query strings and cover percent-encoded question marks in filenames
 - [ ] Add renderer comparison fixtures for local images with empty alternative text before adding image checks to the skill validator
-- [ ] Compare root-relative links and protocol-relative URLs against the site renderer before classifying them in the validator
-- [ ] Add regression fixtures for local links to directories with trailing slashes, query strings, and fragments
+- [x] Match the site renderer's distinction between root-relative paths and external protocol-relative URLs
+- [x] Validate directory links with trailing slashes, query strings, and fragments, including directory names ending in `.md`
+- [ ] Report broken inbound links to directories removed or emptied by a committed change
+- [ ] Compare relative links using `.` and `..` path segments against browser URL resolution, including percent-encoded segments
 
 ## Latest Round
+
+- Local-link validation checks root-relative paths from the repository root and skips external protocol-relative URLs, including entity-encoded ones. Existing directories accept trailing slashes and queries. Fragment lookup runs only for Markdown files, and appending a slash to a file reports a broken link. Regression fixtures compare the rendered URLs and verify line-specific diagnostics for missing paths.
 
 - Local-link validation resolves file paths before query strings and checks fragments on query-only links against the source document. Fixtures cover filenames with a question mark encoded as `%3F`, malformed path and fragment escapes, and links with queries to assets moved in a committed range.
 
