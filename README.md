@@ -181,10 +181,13 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [ ] Add renderer comparison fixtures for local images with empty alternative text before adding image checks to the skill validator
 - [x] Match the site renderer's distinction between root-relative paths and external protocol-relative URLs
 - [x] Validate directory links with trailing slashes, query strings, and fragments, including directory names ending in `.md`
-- [ ] Report broken inbound links to directories removed or emptied by a committed change
+- [x] Report broken inbound links when a committed change removes the last file from a directory tree
 - [ ] Compare relative links using `.` and `..` path segments against browser URL resolution, including percent-encoded segments
+- [ ] Cover symlinks to Markdown files and directories in full and incremental link checks
 
 ## Latest Round
+
+- Incremental validation rechecks links from unchanged documents when deleting a tracked file also removes its parent directories. A committed-range fixture covers nested directories and limits diagnostics to paths affected by the deletion.
 
 - Local-link validation checks root-relative paths from the repository root and skips external protocol-relative URLs, including entity-encoded ones. Existing directories accept trailing slashes and queries. Fragment lookup runs only for Markdown files, and appending a slash to a file reports a broken link. Regression fixtures compare the rendered URLs and verify line-specific diagnostics for missing paths.
 

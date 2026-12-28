@@ -405,7 +405,7 @@ function shouldSkipLink(target) {
 
 function resolveRepoPath(fromFile, target) {
   if (target.startsWith('/')) {
-    return path.join(root, target.slice(1));
+    return path.resolve(root, `.${target}`);
   }
 
   return path.resolve(path.dirname(fromFile), target);
@@ -1793,11 +1793,17 @@ async function validateInboundMarkdownLinks(
   const targetPaths = new Set();
   for (const repoPath of changedRepoPaths) {
     const targetPath = path.join(root, repoPath);
-    if (
-      path.extname(targetPath).toLowerCase() === '.md' ||
-      !(await pathExists(targetPath))
-    ) {
+    if (path.extname(targetPath).toLowerCase() === '.md') {
       targetPaths.add(targetPath);
+    }
+
+    // Git reports removed files, including the last file in a directory.
+    for (
+      let missingPath = targetPath;
+      missingPath !== root && !(await pathExists(missingPath));
+      missingPath = path.dirname(missingPath)
+    ) {
+      targetPaths.add(missingPath);
     }
   }
 

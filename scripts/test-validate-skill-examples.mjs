@@ -1359,6 +1359,43 @@ async function main() {
     caseName: 'valid-minimal',
     args: ['--base', 'HEAD^1'],
     mutate: async (fixtureRoot) => {
+      const asset = 'notes/archive/old/asset.txt';
+      await mkdir(path.join(fixtureRoot, path.dirname(asset)), {
+        recursive: true,
+      });
+      await writeFile(path.join(fixtureRoot, asset), 'An archived asset\n');
+      await writeFile(
+        path.join(fixtureRoot, 'README.md'),
+        [
+          '# Fixture',
+          '[Archive](notes/archive/?view=1#summary)',
+          '[Nested directory](/notes/archive/old/)',
+          '[Remaining directory](notes/)',
+          '[Unrelated pre-existing broken link](unrelated/)',
+        ].join('\n'),
+      );
+      await execFile('git', ['add', 'README.md', asset], { cwd: fixtureRoot });
+      await execFile('git', ['commit', '-m', 'Link archived directories'], {
+        cwd: fixtureRoot,
+      });
+      await execFile('git', ['rm', asset], { cwd: fixtureRoot });
+      await execFile('git', ['commit', '-m', 'Remove last archived asset'], {
+        cwd: fixtureRoot,
+      });
+      const { stdout } = await execFile('git', ['status', '--porcelain'], {
+        cwd: fixtureRoot,
+      });
+      assert.equal(stdout, '');
+    },
+    expectSuccess: false,
+    expectedText:
+      /^README\.md:2: broken local link "notes\/archive\/\?view=1#summary"\nREADME\.md:3: broken local link "\/notes\/archive\/old\/"\n?$/,
+  });
+
+  await runGitCase({
+    caseName: 'valid-minimal',
+    args: ['--base', 'HEAD^1'],
+    mutate: async (fixtureRoot) => {
       const oldAsset = 'notes/todo (draft).txt';
       await execFile('git', ['mv', 'notes/todo.txt', oldAsset], {
         cwd: fixtureRoot,
