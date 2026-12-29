@@ -184,10 +184,14 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Report broken inbound links when a committed change removes the last file from a directory tree
 - [ ] Compare relative links using `.` and `..` path segments against browser URL resolution, including percent-encoded segments
 - [ ] Cover symlinks to Markdown files and directories in full and incremental link checks
-- [ ] Compare reference-style link handling between the validator and the site renderer for whitespace and Unicode in labels
-- [ ] Cover reference definitions used from GFM tables and links that share a definition with an image
+- [ ] Match the site renderer's reference-label normalization for nonbreaking spaces and Unicode case variants such as `ß` and `SS`
+- [x] Cover reference definitions used from GFM tables and links that share a definition with an image
+- [ ] Resolve reference labels with escaped pipes inside GFM table cells as the site renderer does
+- [ ] Test reference links in overflow cells that the site renderer omits from rows with extra columns
 
 ## Latest Round
+
+- Reference-link validation recognizes GFM table cells, so brackets split across cells no longer create a broken-link report. A link and image that share a definition produce one diagnostic at the definition line. Fixtures compare the output with the site renderer and verify that renaming a target still triggers a recheck of an unchanged table.
 
 - Full, collapsed, and shortcut reference links now go through the same local path and anchor checks as inline links. Each used definition is checked once and errors point to the definition line. Fixtures compare rendered destinations, verify line numbers after CRLF front matter, and cover rechecking an unchanged README after a committed asset rename.
 

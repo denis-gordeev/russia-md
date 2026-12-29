@@ -6,6 +6,8 @@ import path from 'path';
 import { decodeHTMLAttribute } from 'entities';
 import matter from 'gray-matter';
 import { fromMarkdown } from 'mdast-util-from-markdown';
+import { gfmTableFromMarkdown } from 'mdast-util-gfm-table';
+import { gfmTable } from 'micromark-extension-gfm-table';
 import YAML from 'yaml';
 
 const configuredRoot = process.env.SKILL_VALIDATOR_ROOT;
@@ -1130,7 +1132,12 @@ function getMarkdownReferenceLinkTargets(content, bodyStartLine) {
 
     node.children?.forEach(collectReferences);
   }
-  collectReferences(fromMarkdown(content));
+  collectReferences(
+    fromMarkdown(content, {
+      extensions: [gfmTable()],
+      mdastExtensions: [gfmTableFromMarkdown()],
+    }),
+  );
 
   const targets = [];
   for (const [identifier, definition] of definitions) {

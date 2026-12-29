@@ -604,6 +604,34 @@ async function main() {
       `${cachePathLabel}:16: broken local anchor "guide%3F.md#absent" (missing #absent)`,
       `${cachePathLabel}:17: broken local link "lost file.md"`,
     ]);
+
+    const markdownWithTableReferences = [
+      '| Link | Preview |',
+      '| --- | --- |',
+      '| [Download][shared] | ![Preview][shared] |',
+      '| [shared][] | ![Unused image][image-only] |',
+      '| [Split][ | label] |',
+      '',
+      '[shared]: missing-download.png',
+      '[image-only]: missing-image.png',
+      '[| label]: missing-cross-cell.md',
+    ].join('\n');
+    const renderedTable = renderMarkdown(markdownWithTableReferences);
+    assert.deepEqual(
+      Array.from(
+        renderedTable.matchAll(/href="([^"]*)"/g),
+        (match) => match[1],
+      ),
+      ['missing-download.png', 'missing-download.png'],
+    );
+    assert.deepEqual(
+      Array.from(renderedTable.matchAll(/src="([^"]*)"/g), (match) => match[1]),
+      ['missing-download.png', 'missing-image.png'],
+    );
+    await writeFile(cacheFixturePath, markdownWithTableReferences);
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:7: broken local link "missing-download.png"`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }
@@ -1417,7 +1445,10 @@ async function main() {
         [
           '# Fixture',
           '',
-          '[Asset][asset] and [asset][] and [asset].',
+          '| Download | Preview |',
+          '| --- | --- |',
+          '| [Asset][asset] | ![Preview][asset] |',
+          '| [asset][] and [asset] | |',
           '',
           '[asset]: notes/todo.txt?view=1',
           '[unused]: notes/todo.txt',
@@ -1435,7 +1466,7 @@ async function main() {
     },
     expectSuccess: false,
     expectedText:
-      /^README\.md:5: broken local link "notes\/todo\.txt\?view=1"\n?$/,
+      /^README\.md:8: broken local link "notes\/todo\.txt\?view=1"\n?$/,
   });
 
   await runGitCase({
