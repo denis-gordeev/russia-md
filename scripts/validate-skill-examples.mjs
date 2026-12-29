@@ -5,6 +5,7 @@ import { pathToFileURL } from 'url';
 import path from 'path';
 import { decodeHTMLAttribute } from 'entities';
 import matter from 'gray-matter';
+import { fromMarkdown } from 'mdast-util-from-markdown';
 import YAML from 'yaml';
 
 const configuredRoot = process.env.SKILL_VALIDATOR_ROOT;
@@ -1113,6 +1114,37 @@ function* getMarkdownLinkTargets(content, bodyStartLine) {
   }
 }
 
+function getMarkdownReferenceLinkTargets(content, bodyStartLine) {
+  if (!content.includes(']:')) {
+    return [];
+  }
+
+  const definitions = new Map();
+  const usedIdentifiers = new Set();
+  function collectReferences(node) {
+    if (node.type === 'definition' && !definitions.has(node.identifier)) {
+      definitions.set(node.identifier, node);
+    } else if (node.type === 'linkReference') {
+      usedIdentifiers.add(node.identifier);
+    }
+
+    node.children?.forEach(collectReferences);
+  }
+  collectReferences(fromMarkdown(content));
+
+  const targets = [];
+  for (const [identifier, definition] of definitions) {
+    if (usedIdentifiers.has(identifier)) {
+      targets.push({
+        rawTarget: definition.url,
+        target: definition.url,
+        lineNumber: bodyStartLine + definition.position.start.line - 1,
+      });
+    }
+  }
+  return targets;
+}
+
 export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
   const markdownRaw = await readFile(markdownPath, 'utf8');
   const document = getMarkdownDocument(markdownPath, markdownRaw);
@@ -1121,11 +1153,16 @@ export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
     ? []
     : [...getMarkdownAnchorIndex(markdownPath, document).errors];
 
-  for (const { rawTarget, lineNumber } of getMarkdownLinkTargets(
-    content,
-    bodyStartLine,
-  )) {
-    const target = decodeHTMLAttribute(unescapeLinkDestination(rawTarget));
+  const links = [
+    ...getMarkdownLinkTargets(content, bodyStartLine),
+    ...getMarkdownReferenceLinkTargets(content, bodyStartLine),
+  ].sort((left, right) => left.lineNumber - right.lineNumber);
+
+  for (const {
+    rawTarget,
+    lineNumber,
+    target = decodeHTMLAttribute(unescapeLinkDestination(rawTarget)),
+  } of links) {
     if (!target || shouldSkipLink(target)) {
       continue;
     }

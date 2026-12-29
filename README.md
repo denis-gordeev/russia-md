@@ -134,7 +134,7 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Add generated-anchor validation for Setext-style Markdown headings
 - [x] Add fixtures for collisions involving repeated heading suffixes such as `#guide-1`
 - [x] Share one parsed anchor-definition index between integrity checks and local-link resolution
-- [ ] Add local-link validation for reference-style Markdown links and definitions
+- [x] Validate local paths and fragments in definitions used by reference-style Markdown links
 - [ ] Add Setext-heading fixtures for inline formatting, escaped punctuation, and mixed ATX/Setext slug suffixes
 - [x] Recognize legacy `<a name="...">` anchors with the same duplicate and collision safeguards as `id="..."`
 - [ ] Add structured JSON diagnostics for CI annotations and editor integrations
@@ -173,7 +173,7 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Validate links with single-quoted, double-quoted, and parenthesized titles, including escaped delimiters
 - [x] Add a committed-range fixture for a moved asset linked through an angle-bracket destination
 - [x] Match the site renderer when whitespace precedes an inline destination and preserve the opening line in diagnostics
-- [ ] Add rename fixtures for broken reference-style links once the validator can resolve their definitions
+- [x] Recheck reference-style links after an asset rename in committed-range validation
 - [x] Cover moved assets whose Markdown link destinations begin on a continuation line in committed-range validation
 - [x] Decode HTML character references in inline link destinations before resolving local paths and fragments
 - [x] Validate inline links with empty labels and nonempty destinations
@@ -184,8 +184,12 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Report broken inbound links when a committed change removes the last file from a directory tree
 - [ ] Compare relative links using `.` and `..` path segments against browser URL resolution, including percent-encoded segments
 - [ ] Cover symlinks to Markdown files and directories in full and incremental link checks
+- [ ] Compare reference-style link handling between the validator and the site renderer for whitespace and Unicode in labels
+- [ ] Cover reference definitions used from GFM tables and links that share a definition with an image
 
 ## Latest Round
+
+- Full, collapsed, and shortcut reference links now go through the same local path and anchor checks as inline links. Each used definition is checked once and errors point to the definition line. Fixtures compare rendered destinations, verify line numbers after CRLF front matter, and cover rechecking an unchanged README after a committed asset rename.
 
 - Incremental validation rechecks links from unchanged documents when deleting a tracked file also removes its parent directories. A committed-range fixture covers nested directories and limits diagnostics to paths affected by the deletion.
 

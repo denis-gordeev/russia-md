@@ -551,6 +551,59 @@ async function main() {
       `${cachePathLabel}:7: broken local link "./missing/?view=1#guide"`,
       `${cachePathLabel}:8: broken local link "guide%3F.md/?view=1#release"`,
     ]);
+
+    const markdownWithReferenceLinks = [
+      '# Reference examples',
+      '',
+      '[Full][SHARED LABEL] and [Short] and [Collapsed][].',
+      '[Another use][shared label] and [Outside].',
+      '![Image][picture] and `[Code][sample]` and [Undefined].',
+      '<!-- [Comment][comment] -->',
+      '',
+      '> [Nested][nested]',
+      '',
+      '[shared label]:',
+      '  <guide%3F.md?mode=print#release> "A title"',
+      '[shared label]: duplicate-missing.md',
+      '[Short]: guide%3F.md#absent',
+      '[Collapsed]: <lost file.md>',
+      '[Outside]: //example.org/guide',
+      '[picture]: missing-image.png',
+      '[sample]: missing-code.md',
+      '[comment]: missing-comment.md',
+      '[nested]: guide%3F.md&#35;release',
+      '[unused]: unused-missing.md',
+      '',
+      '```md',
+      '[Ignored]: missing-example.md',
+      '[Ignored]',
+      '```',
+    ].join('\n');
+    assert.deepEqual(
+      Array.from(
+        renderMarkdown(markdownWithReferenceLinks).matchAll(/href="([^"]*)"/g),
+        (match) => match[1],
+      ),
+      [
+        'guide%3F.md?mode=print#release',
+        'guide%3F.md#absent',
+        'lost%20file.md',
+        'guide%3F.md?mode=print#release',
+        '//example.org/guide',
+        'guide%3F.md#release',
+      ],
+    );
+    await writeFile(
+      cacheFixturePath,
+      `---\ntitle: References\n---\n${markdownWithReferenceLinks}`.replaceAll(
+        '\n',
+        '\r\n',
+      ),
+    );
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:16: broken local anchor "guide%3F.md#absent" (missing #absent)`,
+      `${cachePathLabel}:17: broken local link "lost file.md"`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }
@@ -1353,6 +1406,36 @@ async function main() {
     },
     expectedText:
       /No changed skill folders or tracked repository markdown docs detected/,
+  });
+
+  await runGitCase({
+    caseName: 'valid-minimal',
+    args: ['--base', 'HEAD^1'],
+    mutate: async (fixtureRoot) => {
+      await writeFile(
+        path.join(fixtureRoot, 'README.md'),
+        [
+          '# Fixture',
+          '',
+          '[Asset][asset] and [asset][] and [asset].',
+          '',
+          '[asset]: notes/todo.txt?view=1',
+          '[unused]: notes/todo.txt',
+        ].join('\n'),
+      );
+      await execFile('git', ['commit', '-am', 'Link the asset by reference'], {
+        cwd: fixtureRoot,
+      });
+      await execFile('git', ['mv', 'notes/todo.txt', 'notes/renamed.txt'], {
+        cwd: fixtureRoot,
+      });
+      await execFile('git', ['commit', '-m', 'Rename linked asset'], {
+        cwd: fixtureRoot,
+      });
+    },
+    expectSuccess: false,
+    expectedText:
+      /^README\.md:5: broken local link "notes\/todo\.txt\?view=1"\n?$/,
   });
 
   await runGitCase({
