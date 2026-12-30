@@ -186,10 +186,14 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [ ] Cover symlinks to Markdown files and directories in full and incremental link checks
 - [ ] Match the site renderer's reference-label normalization for nonbreaking spaces and Unicode case variants such as `ß` and `SS`
 - [x] Cover reference definitions used from GFM tables and links that share a definition with an image
-- [ ] Resolve reference labels with escaped pipes inside GFM table cells as the site renderer does
-- [ ] Test reference links in overflow cells that the site renderer omits from rows with extra columns
+- [x] Resolve reference labels with escaped pipes inside GFM table cells as the site renderer does
+- [x] Ignore reference links in overflow cells that the site renderer omits from rows with extra columns
+- [ ] Check inline links against the same table cell boundaries and column limits as reference links
+- [ ] Compare table parsing in tight lists and blockquotes with the site renderer, including rows without leading pipes
 
 ## Latest Round
+
+- Reference links in GFM tables use the same escaped-pipe labels and column limits as the site renderer. Fixtures cover full, collapsed, and shortcut labels in a blockquote table, verify that prose keeps its original label rules, and report a moved asset once at its definition line during committed-range validation.
 
 - Reference-link validation recognizes GFM table cells, so brackets split across cells no longer create a broken-link report. A link and image that share a definition produce one diagnostic at the definition line. Fixtures compare the output with the site renderer and verify that renaming a target still triggers a recheck of an unchanged table.
 

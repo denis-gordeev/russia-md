@@ -1123,11 +1123,27 @@ function getMarkdownReferenceLinkTargets(content, bodyStartLine) {
 
   const definitions = new Map();
   const usedIdentifiers = new Set();
+  const cellsWithEscapedPipes = [];
   function collectReferences(node) {
     if (node.type === 'definition' && !definitions.has(node.identifier)) {
       definitions.set(node.identifier, node);
     } else if (node.type === 'linkReference') {
       usedIdentifiers.add(node.identifier);
+    } else if (node.type === 'table') {
+      for (const row of node.children) {
+        // The site renders only as many cells as there are header columns.
+        row.children.slice(0, node.align.length).forEach(collectReferences);
+      }
+      return;
+    } else if (node.type === 'tableCell' && node.children.length > 0) {
+      const cell = content.slice(
+        node.children[0].position.start.offset,
+        node.children.at(-1).position.end.offset,
+      );
+      if (cell.includes('\\|')) {
+        cellsWithEscapedPipes.push(cell.replaceAll('\\|', '|'));
+        return;
+      }
     }
 
     node.children?.forEach(collectReferences);
@@ -1138,6 +1154,18 @@ function getMarkdownReferenceLinkTargets(content, bodyStartLine) {
       mdastExtensions: [gfmTableFromMarkdown()],
     }),
   );
+
+  if (cellsWithEscapedPipes.length > 0 && definitions.size > 0) {
+    // The site unescapes pipes after splitting the row and before parsing its
+    // inline content. Reparse those cells as prose with the original labels.
+    const labels = [...definitions.keys()].map((label) => `[${label}]: <>`);
+    for (const cell of cellsWithEscapedPipes) {
+      const { children } = fromMarkdown(
+        [...labels, '', `Cell ${cell}`].join('\n'),
+      );
+      collectReferences(children.at(-1));
+    }
+  }
 
   const targets = [];
   for (const [identifier, definition] of definitions) {

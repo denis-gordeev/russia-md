@@ -632,6 +632,40 @@ async function main() {
     assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
       `${cachePathLabel}:7: broken local link "missing-download.png"`,
     ]);
+
+    const markdownWithEscapedTableLabels = [
+      String.raw`> | [Header][topic\|guide] | Preview |`,
+      '> | --- | --- |',
+      String.raw`> | [topic\|guide][] | ![Image][topic\|image] | [Overflow][hidden] |`,
+      '> | [topic\\|guide] | `[Code][topic\\|code]` |',
+      '',
+      String.raw`[Outside][topic\|guide]`,
+      '',
+      '[topic|guide]: missing-table-guide.md',
+      String.raw`[topic\|guide]: missing-outside-guide.md`,
+      '[topic|image]: missing-image.png',
+      '[topic|code]: missing-code.md',
+      '[hidden]: missing-overflow.md',
+    ].join('\n');
+    assert.deepEqual(
+      Array.from(
+        renderMarkdown(markdownWithEscapedTableLabels).matchAll(
+          /href="([^"]*)"/g,
+        ),
+        (match) => match[1],
+      ),
+      [
+        'missing-table-guide.md',
+        'missing-table-guide.md',
+        'missing-table-guide.md',
+        'missing-outside-guide.md',
+      ],
+    );
+    await writeFile(cacheFixturePath, markdownWithEscapedTableLabels);
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:8: broken local link "missing-table-guide.md"`,
+      `${cachePathLabel}:9: broken local link "missing-outside-guide.md"`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }
@@ -1447,10 +1481,10 @@ async function main() {
           '',
           '| Download | Preview |',
           '| --- | --- |',
-          '| [Asset][asset] | ![Preview][asset] |',
-          '| [asset][] and [asset] | |',
+          String.raw`| [Asset][asset\|download] | ![Preview][asset\|download] | [Overflow][unused] |`,
+          String.raw`| [asset\|download][] and [asset\|download] | |`,
           '',
-          '[asset]: notes/todo.txt?view=1',
+          '[asset|download]: notes/todo.txt?view=1',
           '[unused]: notes/todo.txt',
         ].join('\n'),
       );
