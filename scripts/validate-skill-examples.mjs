@@ -976,14 +976,17 @@ function getMarkdownAnchorIndex(markdownPath, document) {
   return document.anchorIndex;
 }
 
-function* getUnfencedMarkdownBlocks(content, bodyStartLine) {
+function* getProseMarkdownBlocks(content, bodyStartLine, tableLines) {
   const state = { inHtmlComment: false, fence: null };
   let blockLines = [];
   let maskedLines = [];
   let startLine = bodyStartLine;
 
   for (const [index, line] of splitMarkdownLines(content).entries()) {
-    if (isFencedCodeLine(line, state)) {
+    if (
+      tableLines.has(bodyStartLine + index) ||
+      isFencedCodeLine(line, state)
+    ) {
       if (blockLines.length > 0) {
         yield {
           text: blockLines.join('\n'),
@@ -1076,49 +1079,44 @@ function getMarkdownLinkDestination(text, openingEnd) {
   return { rawTarget, end: destinationEnd + ending[0].length };
 }
 
-function* getMarkdownLinkTargets(content, bodyStartLine) {
-  for (const { text, masked, startLine } of getUnfencedMarkdownBlocks(
-    content,
-    bodyStartLine,
-  )) {
-    const linkPattern = new RegExp(markdownLinkStartPattern);
-    let match;
-    while ((match = linkPattern.exec(text))) {
-      const labelEnd = match.index + 1 + match[1].length;
-      const isImage =
-        text[match.index - 1] === '!' &&
-        !isEscapedMarkdownPunctuation(text, match.index - 1);
-      if (
-        masked[match.index] !== '[' ||
-        masked[labelEnd] !== ']' ||
-        isEscapedMarkdownPunctuation(text, match.index) ||
-        isImage
-      ) {
-        // An ignored opening bracket can consume a later visible link's label.
-        linkPattern.lastIndex = match.index + 1;
-        continue;
-      }
-
-      const destination = getMarkdownLinkDestination(
-        text,
-        linkPattern.lastIndex,
-      );
-      if (!destination) {
-        continue;
-      }
-
-      linkPattern.lastIndex = destination.end;
-      yield {
-        rawTarget: destination.rawTarget,
-        lineNumber: getLineNumberForIndex(text, match.index, startLine),
-      };
+function* getInlineLinkTargets(text, masked, startLine) {
+  const linkPattern = new RegExp(markdownLinkStartPattern);
+  let match;
+  while ((match = linkPattern.exec(text))) {
+    const labelEnd = match.index + 1 + match[1].length;
+    const isImage =
+      text[match.index - 1] === '!' &&
+      !isEscapedMarkdownPunctuation(text, match.index - 1);
+    if (
+      masked[match.index] !== '[' ||
+      masked[labelEnd] !== ']' ||
+      isEscapedMarkdownPunctuation(text, match.index) ||
+      isImage
+    ) {
+      // An ignored opening bracket can consume a later visible link's label.
+      linkPattern.lastIndex = match.index + 1;
+      continue;
     }
+
+    const destination = getMarkdownLinkDestination(text, linkPattern.lastIndex);
+    if (!destination) {
+      continue;
+    }
+
+    linkPattern.lastIndex = destination.end;
+    yield {
+      rawTarget: destination.rawTarget,
+      lineNumber: getLineNumberForIndex(text, match.index, startLine),
+    };
   }
 }
 
-function getMarkdownReferenceLinkTargets(content, bodyStartLine) {
-  if (!content.includes(']:')) {
-    return [];
+function getMarkdownTableAndReferenceTargets(content, bodyStartLine) {
+  const links = [];
+  const tableLines = new Set();
+  // An aligned single-column table can omit pipes entirely.
+  if (!content.includes(']:') && !/\||:-|-:/.test(content)) {
+    return { links, tableLines };
   }
 
   const definitions = new Map();
@@ -1130,6 +1128,11 @@ function getMarkdownReferenceLinkTargets(content, bodyStartLine) {
     } else if (node.type === 'linkReference') {
       usedIdentifiers.add(node.identifier);
     } else if (node.type === 'table') {
+      const firstLine = bodyStartLine + node.position.start.line - 1;
+      const lastLine = bodyStartLine + node.position.end.line - 1;
+      for (let line = firstLine; line <= lastLine; line += 1) {
+        tableLines.add(line);
+      }
       for (const row of node.children) {
         // The site renders only as many cells as there are header columns.
         row.children.slice(0, node.align.length).forEach(collectReferences);
@@ -1140,6 +1143,16 @@ function getMarkdownReferenceLinkTargets(content, bodyStartLine) {
         node.children[0].position.start.offset,
         node.children.at(-1).position.end.offset,
       );
+      const line = bodyStartLine + node.position.start.line - 1;
+      const masked = maskIgnoredMarkdownSyntax(cell, { inHtmlComment: false });
+      for (const link of getInlineLinkTargets(cell, masked, line)) {
+        links.push({
+          ...link,
+          target: decodeHTMLAttribute(
+            unescapeLinkDestination(link.rawTarget.replaceAll('\\|', '|')),
+          ),
+        });
+      }
       if (cell.includes('\\|')) {
         cellsWithEscapedPipes.push(cell.replaceAll('\\|', '|'));
         return;
@@ -1167,17 +1180,16 @@ function getMarkdownReferenceLinkTargets(content, bodyStartLine) {
     }
   }
 
-  const targets = [];
   for (const [identifier, definition] of definitions) {
     if (usedIdentifiers.has(identifier)) {
-      targets.push({
+      links.push({
         rawTarget: definition.url,
         target: definition.url,
         lineNumber: bodyStartLine + definition.position.start.line - 1,
       });
     }
   }
-  return targets;
+  return { links, tableLines };
 }
 
 export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
@@ -1188,10 +1200,20 @@ export async function validateMarkdownLinks(markdownPath, targetPaths = null) {
     ? []
     : [...getMarkdownAnchorIndex(markdownPath, document).errors];
 
-  const links = [
-    ...getMarkdownLinkTargets(content, bodyStartLine),
-    ...getMarkdownReferenceLinkTargets(content, bodyStartLine),
-  ].sort((left, right) => left.lineNumber - right.lineNumber);
+  const { links, tableLines } = getMarkdownTableAndReferenceTargets(
+    content,
+    bodyStartLine,
+  );
+  for (const { text, masked, startLine } of getProseMarkdownBlocks(
+    content,
+    bodyStartLine,
+    tableLines,
+  )) {
+    for (const link of getInlineLinkTargets(text, masked, startLine)) {
+      links.push(link);
+    }
+  }
+  links.sort((left, right) => left.lineNumber - right.lineNumber);
 
   for (const {
     rawTarget,

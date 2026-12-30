@@ -666,6 +666,68 @@ async function main() {
       `${cachePathLabel}:8: broken local link "missing-table-guide.md"`,
       `${cachePathLabel}:9: broken local link "missing-outside-guide.md"`,
     ]);
+
+    const markdownWithInlineTableLinks = [
+      '| [Header](missing-header.md) | Second |',
+      '| --- | --- |',
+      '| [Cross | cell](missing-cross-label.md) |',
+      '| [Cross destination](bad|path.md) |',
+      '| [Body](missing-body.md) | [Other](missing-other.md) | [Overflow](missing-overflow.md) |',
+      '| [Pipe\\|label](missing\\|pipe.md) | `[Code](missing-code.md)` |',
+      '| [Cross-row',
+      'cell](missing-cross-row.md) |',
+      '',
+      '[Outside](missing-outside.md)',
+    ].join('\n');
+    assert.deepEqual(
+      Array.from(
+        renderMarkdown(markdownWithInlineTableLinks).matchAll(
+          /href="([^"]*)"/g,
+        ),
+        (match) => match[1],
+      ),
+      [
+        'missing-header.md',
+        'missing-body.md',
+        'missing-other.md',
+        'missing%7Cpipe.md',
+        'missing-outside.md',
+      ],
+    );
+    await writeFile(
+      cacheFixturePath,
+      `---\ntitle: Table links\n---\n${markdownWithInlineTableLinks}`.replaceAll(
+        '\n',
+        '\r\n',
+      ),
+    );
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:4: broken local link "missing-header.md"`,
+      `${cachePathLabel}:8: broken local link "missing-body.md"`,
+      `${cachePathLabel}:8: broken local link "missing-other.md"`,
+      `${cachePathLabel}:9: broken local link ${JSON.stringify('missing\\|pipe.md')}`,
+      `${cachePathLabel}:13: broken local link "missing-outside.md"`,
+    ]);
+    await writeFile(path.join(cacheFixtureRoot, 'missing|pipe.md'), '# Pipe\n');
+    assert.equal((await validateMarkdownLinks(cacheFixturePath)).length, 4);
+
+    const markdownWithSingleColumn = [
+      '[Header](missing-single-header.md)',
+      ':---:',
+      '[Broken',
+      'label](missing-split-row.md)',
+    ].join('\n');
+    assert.deepEqual(
+      Array.from(
+        renderMarkdown(markdownWithSingleColumn).matchAll(/href="([^"]*)"/g),
+        (match) => match[1],
+      ),
+      ['missing-single-header.md'],
+    );
+    await writeFile(cacheFixturePath, markdownWithSingleColumn);
+    assert.deepEqual(await validateMarkdownLinks(cacheFixturePath), [
+      `${cachePathLabel}:1: broken local link "missing-single-header.md"`,
+    ]);
   } finally {
     await rm(cacheFixtureRoot, { recursive: true, force: true });
   }
@@ -1483,6 +1545,7 @@ async function main() {
           '| --- | --- |',
           String.raw`| [Asset][asset\|download] | ![Preview][asset\|download] | [Overflow][unused] |`,
           String.raw`| [asset\|download][] and [asset\|download] | |`,
+          '| [Direct](notes/todo.txt?view=2) | | [Hidden](notes/todo.txt) |',
           '',
           '[asset|download]: notes/todo.txt?view=1',
           '[unused]: notes/todo.txt',
@@ -1500,7 +1563,7 @@ async function main() {
     },
     expectSuccess: false,
     expectedText:
-      /^README\.md:8: broken local link "notes\/todo\.txt\?view=1"\n?$/,
+      /^README\.md:7: broken local link "notes\/todo\.txt\?view=2"\nREADME\.md:9: broken local link "notes\/todo\.txt\?view=1"\n?$/,
   });
 
   await runGitCase({

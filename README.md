@@ -188,10 +188,14 @@ This is still a foundation fork, not a finished editorial product. The active si
 - [x] Cover reference definitions used from GFM tables and links that share a definition with an image
 - [x] Resolve reference labels with escaped pipes inside GFM table cells as the site renderer does
 - [x] Ignore reference links in overflow cells that the site renderer omits from rows with extra columns
-- [ ] Check inline links against the same table cell boundaries and column limits as reference links
+- [x] Check inline links against the same table cell boundaries and column limits as reference links
 - [ ] Compare table parsing in tight lists and blockquotes with the site renderer, including rows without leading pipes
+- [ ] Compare consecutive backslashes before pipes in table link destinations with the site renderer
+- [ ] Add renderer comparisons for table cells containing linked images or links with code spans in their labels
 
 ## Latest Round
+
+- Inline link validation uses the rendered table's cell boundaries and column limits. Fixtures cover split labels and destinations, extra columns, escaped pipes in file paths, and an aligned one-column table without pipes. The committed-range fixture also checks the row number when a target is renamed and the table stays unchanged.
 
 - Reference links in GFM tables use the same escaped-pipe labels and column limits as the site renderer. Fixtures cover full, collapsed, and shortcut labels in a blockquote table, verify that prose keeps its original label rules, and report a moved asset once at its definition line during committed-range validation.
 
