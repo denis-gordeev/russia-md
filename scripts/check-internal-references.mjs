@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import matter from 'gray-matter';
+import { fromMarkdown } from 'mdast-util-from-markdown';
 
 const execFile = promisify(execFileCallback);
 const repoRoot = process.cwd();
@@ -237,6 +238,36 @@ function collectWikilinkErrors({
   }
 }
 
+function warnAboutMediaPlaceholders({ body, relativePath, frontmatterLines }) {
+  const placeholder =
+    /^[ \t]{0,3}\[(?:image|photo|illustration|video|изображение|фото|картинка|иллюстрация|видео)[:：][^\]\r\n]*\][ \t]*\r?$/gimu;
+  const matches = [...body.matchAll(placeholder)];
+  if (matches.length === 0) return;
+
+  const paragraphs = fromMarkdown(body).children.filter(
+    (node) => node.type === 'paragraph',
+  );
+
+  for (const match of matches) {
+    const start = match.index + match[0].indexOf('[');
+    const end = match.index + match[0].lastIndexOf(']') + 1;
+    const isPlainText = paragraphs.some((paragraph) =>
+      paragraph.children.some(
+        (node) =>
+          node.type === 'text' &&
+          node.position.start.offset <= start &&
+          node.position.end.offset >= end,
+      ),
+    );
+    if (!isPlainText) continue;
+
+    const { line, column } = lineAndColumn(body, start);
+    console.warn(
+      `Warning: ${relativePath}:${frontmatterLines + line}:${column}: media placeholder will appear as text. Replace it with actual media or remove it.`,
+    );
+  }
+}
+
 const selectedPaths = await getSelectedPaths();
 const allArticles = [];
 
@@ -267,6 +298,8 @@ for (const folderName of categoryFolders) {
     allArticles.push({
       relativePath,
       body: parsed.content,
+      frontmatterLines:
+        raw.slice(0, raw.length - parsed.content.length).split('\n').length - 1,
       slug: path.basename(entry.name, '.md').normalize('NFC'),
       title: parsed.data.title,
       category: folderToRouteCategory.get(folderName),
@@ -284,6 +317,7 @@ for (const article of allArticles) {
   }
 
   scannedFiles += 1;
+  warnAboutMediaPlaceholders(article);
   collectMarkdownLinkErrors({
     body: article.body,
     relativePath: article.relativePath,

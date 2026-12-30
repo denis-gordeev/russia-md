@@ -61,6 +61,43 @@ tags: ['test']
   const result = await runValidator();
   assert.match(result.stdout, /Internal reference validation passed/);
 
+  await writeFile(
+    articlePath,
+    [
+      '---',
+      "title: 'Media placeholder fixture'",
+      '---',
+      '',
+      'Article text',
+      '[Image: a missing map]',
+      '',
+      '  [Фото: вид города]',
+      '',
+      '[Video: an interview](https://example.com/interview)',
+      '',
+      '[Illustration: a map]',
+      '',
+      '[Illustration: a map]: https://example.com/map',
+      '',
+      '```markdown',
+      '[Photo: example syntax]',
+      '```',
+      '',
+    ].join('\n'),
+  );
+
+  const mediaResult = await runValidator();
+  assert.match(mediaResult.stdout, /Internal reference validation passed/);
+  assert.deepEqual(
+    mediaResult.stderr
+      .trim()
+      .split('\n')
+      .map(
+        (line) => line.match(/example\.md:(\d+:\d+): media placeholder/)?.[1],
+      ),
+    ['6:1', '8:3'],
+  );
+
   console.log('Content reference validator checks passed.');
 } finally {
   await rm(tempRoot, { recursive: true, force: true });
